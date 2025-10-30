@@ -40,8 +40,8 @@ echo   4. Keep this window open!
 echo ========================================
 echo.
 
-REM Start Expo using npx (doesn't require global installation)
-call npx expo start --tunnel
+REM Start Expo using npm start with tunnel flag
+npm start -- --tunnel
 
 REM If above fails, show error
 if %ERRORLEVEL% NEQ 0 (
@@ -52,7 +52,7 @@ if %ERRORLEVEL% NEQ 0 (
     echo 1. Make sure Node.js is installed: node --version
     echo 2. Try running install_dependencies.bat again
     echo 3. Check your internet connection (tunnel needs it)
-    echo 4. Try without tunnel: npx expo start
+    echo 4. Try without tunnel: npm start
     pause
     exit /b 1
 )
