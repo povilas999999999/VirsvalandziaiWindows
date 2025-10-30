@@ -313,7 +313,7 @@ export default function Index() {
       const location = await Location.getCurrentPositionAsync({});
       
       // End session
-      await axios.post(`${BACKEND_URL}/api/session/end`, {
+      await api.post('/api/session/end', {
         session_id: sessionId,
         latitude: location.coords.latitude,
         longitude: location.coords.longitude
@@ -452,7 +452,7 @@ export default function Index() {
     try {
       const location = await Location.getCurrentPositionAsync({});
 
-      await axios.post(`${BACKEND_URL}/api/session/end`, {
+      await api.post('/api/session/end', {
         session_id: currentSession.id,
         latitude: location.coords.latitude,
         longitude: location.coords.longitude
