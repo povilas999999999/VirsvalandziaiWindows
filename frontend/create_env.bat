@@ -9,8 +9,6 @@ echo   Creating .env file...
 echo ========================================
 echo.
 
-cd frontend
-
 REM Create .env file
 (
 echo # Overtime Tracker - Environment Configuration
@@ -27,8 +25,6 @@ echo.
 echo Configuration:
 type .env
 echo.
-
-cd ..
 
 echo.
 echo ========================================
