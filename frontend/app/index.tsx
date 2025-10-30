@@ -160,7 +160,7 @@ export default function Index() {
 
   const loadSettings = async () => {
     try {
-      const response = await axios.get(`${BACKEND_URL}/api/settings`);
+      const response = await api.get('/api/settings');
       setSettings(response.data.settings);
     } catch (error) {
       console.error('Error loading settings:', error);
