@@ -1,153 +1,171 @@
-import { useState, useRef } from 'react';
-import { View, Text, StyleSheet, TouchableOpacity, Alert } from 'react-native';
-import { CameraView, useCameraPermissions } from 'expo-camera';
-import { useRouter } from 'expo-router';
-import AsyncStorage from '@react-native-async-storage/async-storage';
-import axios from 'axios';
+import React, { useState, useRef } from 'react';
+import { View, Text, StyleSheet, TouchableOpacity, Alert, Image } from 'react-native';
+import { CameraView } from 'expo-camera';
+import { useRouter, useLocalSearchParams } from 'expo-router';
+import { SafeAreaView } from 'react-native-safe-area-context';
+import { api } from '../api';
 import { Ionicons } from '@expo/vector-icons';
-
-const BACKEND_URL = process.env.EXPO_PUBLIC_BACKEND_URL;
 
 export default function CameraScreen() {
   const router = useRouter();
-  const [permission, requestPermission] = useCameraPermissions();
-  const [facing, setFacing] = useState<'back' | 'front'>('back');
+  const params = useLocalSearchParams();
+  const sessionId = params.sessionId as string;
+  
+  const [photo, setPhoto] = useState<string | null>(null);
+  const [isSaving, setIsSaving] = useState(false);
   const cameraRef = useRef<any>(null);
 
-  if (!permission) {
-    return <View />;
-  }
-
-  if (!permission.granted) {
-    return (
-      <View style={styles.container}>
-        <Text style={styles.message}>Reikalingas leidimas naudoti kamerą</Text>
-        <TouchableOpacity style={styles.button} onPress={requestPermission}>
-          <Text style={styles.buttonText}>Suteikti leidimą</Text>
-        </TouchableOpacity>
-      </View>
-    );
-  }
-
   const takePicture = async () => {
-    if (cameraRef.current) {
-      try {
-        const photo = await cameraRef.current.takePictureAsync({
-          quality: 0.7,
-          base64: true,
-        });
+    if (!cameraRef.current) return;
 
-        // Get active session
-        const sessionId = await AsyncStorage.getItem('activeSessionId');
-        if (!sessionId) {
-          Alert.alert('Klaida', 'Aktyvi darbo sesija nerasta.');
-          return;
-        }
-
-        // Upload photo
-        await axios.post(`${BACKEND_URL}/api/session/photo`, {
-          session_id: sessionId,
-          photo_base64: `data:image/jpeg;base64,${photo.base64}`,
-        });
-
-        Alert.alert('Sėkmė', 'Nuotrauka išsaugota!', [
-          { text: 'OK', onPress: () => {
-            if (router.canGoBack()) {
-              router.back();
-            } else {
-              router.replace('/');
-            }
-          }}
-        ]);
-      } catch (error) {
-        console.error('Error taking photo:', error);
-        Alert.alert('Klaida', 'Nepavyko išsaugoti nuotraukos.');
-      }
+    try {
+      const photo = await cameraRef.current.takePictureAsync({
+        quality: 0.7,
+        base64: true,
+      });
+      setPhoto(photo.uri);
+    } catch (error) {
+      console.error('Error taking photo:', error);
+      Alert.alert('Klaida', 'Nepavyko nufotografuoti.');
     }
   };
 
-  const toggleCameraFacing = () => {
-    setFacing(current => (current === 'back' ? 'front' : 'back'));
+  const savePhoto = async () => {
+    if (!photo || !sessionId) return;
+
+    try {
+      setIsSaving(true);
+      
+      await api.post('/api/session/photo', {
+        session_id: sessionId,
+        photo_base64: photo,
+      });
+
+      Alert.alert('Sėkmė', 'Nuotrauka išsaugota!');
+      router.back();
+    } catch (error: any) {
+      console.error('Error saving photo:', error);
+      const errorMessage = error.response?.data?.detail || 'Nepavyko išsaugoti nuotraukos.';
+      Alert.alert('Klaida', errorMessage);
+    } finally {
+      setIsSaving(false);
+    }
   };
 
-  return (
-    <View style={styles.container}>
-      <CameraView style={styles.camera} facing={facing} ref={cameraRef}>
-        <View style={styles.buttonContainer}>
-          <TouchableOpacity style={styles.flipButton} onPress={toggleCameraFacing}>
-            <Ionicons name="camera-reverse" size={32} color="white" />
-          </TouchableOpacity>
+  const retake = () => {
+    setPhoto(null);
+  };
 
+  if (photo) {
+    return (
+      <SafeAreaView style={styles.container}>
+        <Image source={{ uri: photo }} style={styles.preview} />
+        <View style={styles.buttonContainer}>
+          <TouchableOpacity style={styles.button} onPress={retake} disabled={isSaving}>
+            <Ionicons name="refresh" size={24} color="white" />
+            <Text style={styles.buttonText}>Fotografuoti iš naujo</Text>
+          </TouchableOpacity>
+          <TouchableOpacity 
+            style={[styles.button, styles.saveButton]} 
+            onPress={savePhoto}
+            disabled={isSaving}
+          >
+            <Ionicons name="checkmark" size={24} color="white" />
+            <Text style={styles.buttonText}>
+              {isSaving ? 'Saugoma...' : 'Išsaugoti'}
+            </Text>
+          </TouchableOpacity>
+        </View>
+      </SafeAreaView>
+    );
+  }
+
+  return (
+    <SafeAreaView style={styles.container}>
+      <CameraView
+        style={styles.camera}
+        ref={cameraRef}
+        facing="back"
+      >
+        <View style={styles.cameraControls}>
           <TouchableOpacity style={styles.captureButton} onPress={takePicture}>
             <View style={styles.captureButtonInner} />
           </TouchableOpacity>
-
-          <TouchableOpacity style={styles.closeButton} onPress={() => {
-            if (router.canGoBack()) {
-              router.back();
-            } else {
-              router.replace('/');
-            }
-          }}>
-            <Ionicons name="close" size={32} color="white" />
-          </TouchableOpacity>
         </View>
       </CameraView>
-    </View>
+      <TouchableOpacity style={styles.backButton} onPress={() => router.back()}>
+        <Ionicons name="arrow-back" size={24} color="white" />
+      </TouchableOpacity>
+    </SafeAreaView>
   );
 }
 
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    justifyContent: 'center',
-  },
-  message: {
-    textAlign: 'center',
-    paddingBottom: 10,
-    fontSize: 16,
+    backgroundColor: 'black',
   },
   camera: {
     flex: 1,
   },
-  buttonContainer: {
+  cameraControls: {
     flex: 1,
-    flexDirection: 'row',
     backgroundColor: 'transparent',
+    flexDirection: 'row',
+    justifyContent: 'center',
     alignItems: 'flex-end',
-    justifyContent: 'space-around',
     paddingBottom: 40,
-  },
-  button: {
-    backgroundColor: '#2563eb',
-    padding: 16,
-    borderRadius: 8,
-    margin: 16,
-  },
-  buttonText: {
-    color: 'white',
-    fontSize: 16,
-    fontWeight: 'bold',
-    textAlign: 'center',
-  },
-  flipButton: {
-    padding: 16,
   },
   captureButton: {
     width: 70,
     height: 70,
     borderRadius: 35,
-    backgroundColor: 'white',
-    alignItems: 'center',
+    backgroundColor: 'rgba(255, 255, 255, 0.3)',
     justifyContent: 'center',
+    alignItems: 'center',
   },
   captureButtonInner: {
     width: 60,
     height: 60,
     borderRadius: 30,
-    backgroundColor: '#2563eb',
+    backgroundColor: 'white',
   },
-  closeButton: {
-    padding: 16,
+  backButton: {
+    position: 'absolute',
+    top: 60,
+    left: 20,
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    backgroundColor: 'rgba(0, 0, 0, 0.5)',
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  preview: {
+    flex: 1,
+  },
+  buttonContainer: {
+    flexDirection: 'row',
+    justifyContent: 'space-around',
+    paddingVertical: 20,
+    paddingHorizontal: 20,
+    backgroundColor: 'black',
+  },
+  button: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: '#374151',
+    paddingVertical: 12,
+    paddingHorizontal: 24,
+    borderRadius: 8,
+    gap: 8,
+  },
+  saveButton: {
+    backgroundColor: '#22c55e',
+  },
+  buttonText: {
+    color: 'white',
+    fontSize: 16,
+    fontWeight: '600',
   },
 });
