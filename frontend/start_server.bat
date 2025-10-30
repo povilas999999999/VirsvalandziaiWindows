@@ -1,6 +1,6 @@
 @echo off
 REM ========================================
-REM Start Overtime Tracker Server
+REM Start Overtime Tracker Server - FINAL
 REM ========================================
 
 echo.
@@ -29,16 +29,26 @@ if not exist node_modules (
 
 echo [OK] Dependencies found
 echo.
-echo Starting Expo server (this may take 30-60 seconds)...
-echo.
 echo ========================================
-echo   IMPORTANT:
-echo   1. QR code will appear below
-echo   2. Open Expo Go app on your iPhone
-echo   3. Scan the QR code
-echo   4. Keep this window open!
+echo   IMPORTANT - READ CAREFULLY:
+echo.
+echo   1. Make sure iPhone and Windows are on
+echo      THE SAME WiFi network
+echo.
+echo   2. QR code will appear below in 10-20 sec
+echo.
+echo   3. Open Expo Go app on iPhone
+echo.
+echo   4. Scan the QR code
+echo.
+echo   5. Keep this window open!
+echo.
+echo   Backend is on Railway (works globally):
+echo   Railway handles emails, overtime, etc.
 echo ========================================
 echo.
 
-REM Start Expo - this will keep the window open
-npm start -- --tunnel
+REM Start Expo without tunnel (faster, more reliable)
+npx expo start
+
+pause
