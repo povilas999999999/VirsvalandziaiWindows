@@ -169,7 +169,7 @@ export default function Index() {
 
   const checkActiveSession = async () => {
     try {
-      const response = await axios.get(`${BACKEND_URL}/api/session/active`);
+      const response = await api.get('/api/session/active');
       if (response.data.session) {
         setCurrentSession(response.data.session);
         setIsWorking(true);
