@@ -422,7 +422,7 @@ export default function Index() {
       const today = now.toISOString().split('T')[0];
 
       // Start session with local timestamp
-      const response = await axios.post(`${BACKEND_URL}/api/session/start`, {
+      const response = await api.post('/api/session/start', {
         date: today,
         latitude: location.coords.latitude,
         longitude: location.coords.longitude,
