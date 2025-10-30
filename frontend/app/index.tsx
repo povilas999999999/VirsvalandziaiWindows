@@ -336,7 +336,7 @@ export default function Index() {
 
       if (autoSend) {
         // Auto-send email
-        await axios.post(`${BACKEND_URL}/api/email/send`, {
+        await api.post('/api/email/send', {
           session_id: sessionId
         });
         
@@ -374,7 +374,7 @@ export default function Index() {
               text: 'Taip, siųsti',
               onPress: async () => {
                 try {
-                  await axios.post(`${BACKEND_URL}/api/email/send`, {
+                  await api.post('/api/email/send', {
                     session_id: sessionId
                   });
                   Alert.alert('Sėkmė', 'El. laiškas išsiųstas!');
@@ -474,7 +474,7 @@ export default function Index() {
             text: 'Siųsti dabar',
             onPress: async () => {
               try {
-                await axios.post(`${BACKEND_URL}/api/email/send`, {
+                await api.post('/api/email/send', {
                   session_id: sessionId
                 });
                 Alert.alert('Sėkmė', 'El. laiškas išsiųstas!');
