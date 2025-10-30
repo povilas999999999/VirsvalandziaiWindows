@@ -40,19 +40,5 @@ echo   4. Keep this window open!
 echo ========================================
 echo.
 
-REM Start Expo using npm start with tunnel flag
+REM Start Expo - this will keep the window open
 npm start -- --tunnel
-
-REM If above fails, show error
-if %ERRORLEVEL% NEQ 0 (
-    echo.
-    echo [ERROR] Failed to start Expo server!
-    echo.
-    echo Troubleshooting:
-    echo 1. Make sure Node.js is installed: node --version
-    echo 2. Try running install_dependencies.bat again
-    echo 3. Check your internet connection (tunnel needs it)
-    echo 4. Try without tunnel: npm start
-    pause
-    exit /b 1
-)
