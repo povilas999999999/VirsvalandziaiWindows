@@ -29,7 +29,7 @@ if not exist node_modules (
 
 echo [OK] Dependencies found
 echo.
-echo Starting Expo server...
+echo Starting Expo server (this may take 30-60 seconds)...
 echo.
 echo ========================================
 echo   IMPORTANT:
@@ -40,7 +40,7 @@ echo   4. Keep this window open!
 echo ========================================
 echo.
 
-REM Start Expo with tunnel (for iPhone access)
+REM Start Expo using npx (doesn't require global installation)
 call npx expo start --tunnel
 
 REM If above fails, show error
@@ -49,9 +49,10 @@ if %ERRORLEVEL% NEQ 0 (
     echo [ERROR] Failed to start Expo server!
     echo.
     echo Troubleshooting:
-    echo 1. Make sure Node.js is installed
-    echo 2. Try running: npm install -g expo-cli
-    echo 3. Check if port 19000 is available
+    echo 1. Make sure Node.js is installed: node --version
+    echo 2. Try running install_dependencies.bat again
+    echo 3. Check your internet connection (tunnel needs it)
+    echo 4. Try without tunnel: npx expo start
     pause
     exit /b 1
 )
