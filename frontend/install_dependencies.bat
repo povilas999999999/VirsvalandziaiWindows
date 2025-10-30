@@ -40,23 +40,24 @@ echo   Installing Dependencies...
 echo ========================================
 echo.
 
-cd frontend
-
 REM Install dependencies
-echo Installing npm packages...
+echo Installing npm packages (this may take 2-5 minutes)...
 call npm install
 
 if %ERRORLEVEL% NEQ 0 (
     echo.
     echo [ERROR] Failed to install dependencies!
+    echo.
+    echo Troubleshooting:
+    echo 1. Check your internet connection
+    echo 2. Try running as Administrator
+    echo 3. Delete node_modules folder and try again
     pause
     exit /b 1
 )
 
 echo.
 echo [OK] Dependencies installed successfully!
-
-cd ..
 
 echo.
 echo ========================================
