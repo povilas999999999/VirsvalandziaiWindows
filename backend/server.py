@@ -488,11 +488,14 @@ async def start_work_session(request: WorkSessionStart):
     session = WorkSession(
         date=request.date,
         start_time=start_time,
+        start_latitude=request.latitude,
+        start_longitude=request.longitude,
         scheduled_start=scheduled_times['start'] if scheduled_times else None,
         scheduled_end=scheduled_times['end'] if scheduled_times else None
     )
     
     await db.sessions.insert_one(session.dict())
+    logger.info(f"Started work session at GPS: {request.latitude}, {request.longitude}")
     return {"success": True, "session": session.dict()}
 
 @api_router.post("/session/end")
