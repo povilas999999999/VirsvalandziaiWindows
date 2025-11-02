@@ -82,6 +82,10 @@ class WorkSession(BaseModel):
     date: str
     start_time: datetime
     end_time: Optional[datetime] = None
+    start_latitude: Optional[float] = None
+    start_longitude: Optional[float] = None
+    end_latitude: Optional[float] = None
+    end_longitude: Optional[float] = None
     photos: List[str] = []  # base64 encoded photos
     scheduled_start: Optional[str] = None
     scheduled_end: Optional[str] = None
