@@ -498,20 +498,15 @@ async def end_work_session(request: WorkSessionEnd):
     if not session:
         raise HTTPException(status_code=404, detail="Session not found")
     
-    # FIXED: Use Lithuania timezone (UTC+2/UTC+3)
-    from datetime import timedelta, timezone
-    lithuania_tz = timezone(timedelta(hours=2))  # EET (UTC+2) - Winter
-    # TODO: Handle EEST (UTC+3) for summer - for now using +2
-    
     # Get current time in Lithuania timezone
-    end_time = datetime.now(lithuania_tz)
+    end_time = datetime.now(LITHUANIA_TZ)
     
     start_time = session['start_time']
     
     # Ensure start_time has timezone info
     if start_time.tzinfo is None:
         # If start_time is naive, assume it's in Lithuania time
-        start_time = start_time.replace(tzinfo=lithuania_tz)
+        start_time = start_time.replace(tzinfo=LITHUANIA_TZ)
     
     overtime_minutes = 0
     if session.get('scheduled_end'):
@@ -524,7 +519,7 @@ async def end_work_session(request: WorkSessionEnd):
         
         # Combine with today's date in Lithuania timezone
         scheduled_end_datetime = datetime.combine(end_time.date(), scheduled_end_time)
-        scheduled_end_datetime = scheduled_end_datetime.replace(tzinfo=lithuania_tz)
+        scheduled_end_datetime = scheduled_end_datetime.replace(tzinfo=LITHUANIA_TZ)
         
         # Calculate overtime: how many minutes AFTER scheduled end time
         overtime_seconds = (end_time - scheduled_end_datetime).total_seconds()
