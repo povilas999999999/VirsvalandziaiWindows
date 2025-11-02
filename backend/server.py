@@ -8,7 +8,8 @@ from pathlib import Path
 from pydantic import BaseModel, Field
 from typing import List, Optional
 import uuid
-from datetime import datetime
+from datetime import datetime, timezone
+from zoneinfo import ZoneInfo
 import smtplib
 from email.mime.multipart import MIMEMultipart
 from email.mime.text import MIMEText
@@ -18,6 +19,9 @@ import base64
 import io
 import asyncio
 import tempfile
+
+# Lithuania timezone - automatically handles EET/EEST (winter/summer time)
+LITHUANIA_TZ = ZoneInfo("Europe/Vilnius")
 
 ROOT_DIR = Path(__file__).parent
 load_dotenv(ROOT_DIR / '.env')
