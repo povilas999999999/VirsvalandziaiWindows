@@ -534,17 +534,73 @@ async def end_work_session(request: WorkSessionEnd):
         
         logger.info(f"Overtime calculation: end_time={end_time}, scheduled_end={scheduled_end_datetime}, overtime_minutes={overtime_minutes}")
     
-    # Update session
+    # Update session with end time and GPS
     await db.sessions.update_one(
         {"id": request.session_id},
         {"$set": {
             "end_time": end_time,
+            "end_latitude": request.latitude,
+            "end_longitude": request.longitude,
             "overtime_minutes": overtime_minutes
         }}
     )
     
+    logger.info(f"Ended work session at GPS: {request.latitude}, {request.longitude}, overtime: {overtime_minutes} min")
+    
+    # Get settings to check if auto-send email
+    settings = await db.settings.find_one()
+    auto_send = settings.get('auto_send_email_on_geofence', False) if settings else False
+    
+    # Auto-send email if enabled and there are overtime minutes
+    if auto_send and overtime_minutes > 0:
+        try:
+            updated_session = await db.sessions.find_one({"id": request.session_id})
+            recipient = settings.get('recipient_email', 'povilas999999999@yahoo.com')
+            subject = settings.get('email_subject', 'Prašau apmokėti už viršvalandžius')
+            email_template = settings.get('email_body_template', AppSettings().email_body_template)
+            
+            overtime_hours = overtime_minutes / 60
+            scheduled_start = updated_session.get('scheduled_start', 'N/A')
+            
+            # Format end time
+            end_time_tz = end_time.astimezone(LITHUANIA_TZ)
+            actual_end_str = end_time_tz.strftime('%H:%M')
+            
+            body_text = email_template.format(
+                date=updated_session['date'],
+                start_time=scheduled_start,
+                end_time=actual_end_str,
+                overtime_hours=f"{overtime_hours:.2f}",
+                overtime_minutes=overtime_minutes,
+                photo_count=len(updated_session.get('photos', []))
+            )
+            
+            body_html = f"""
+            <html>
+            <body>
+                <pre style="font-family: Arial, sans-serif; font-size: 14px; line-height: 1.6;">
+{body_text}
+                </pre>
+            </body>
+            </html>
+            """
+            
+            send_email_with_photos(recipient, subject, body_html, updated_session.get('photos', []))
+            
+            # Mark email as sent
+            await db.sessions.update_one(
+                {"id": request.session_id},
+                {"$set": {"email_sent": True}}
+            )
+            
+            logger.info(f"Auto-sent overtime email for session {request.session_id}")
+            
+        except Exception as e:
+            logger.error(f"Failed to auto-send email: {str(e)}")
+            # Don't fail the session end if email fails
+    
     updated_session = await db.sessions.find_one({"id": request.session_id})
-    return {"success": True, "session": WorkSession(**updated_session).dict()}
+    return {"success": True, "session": WorkSession(**updated_session).dict(), "email_sent": auto_send and overtime_minutes > 0}
 
 @api_router.post("/session/photo")
 async def add_session_photo(request: PhotoUpload):
