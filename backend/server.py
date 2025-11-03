@@ -645,6 +645,13 @@ async def send_overtime_email(request: EmailSendRequest):
     overtime_minutes = session.get('overtime_minutes', 0)
     overtime_hours = overtime_minutes / 60
     
+    # Photo count and line
+    photo_count = len(session.get('photos', []))
+    if photo_count > 0:
+        photo_line = f"\nPridėtos {photo_count} darbo nuotraukos.\n"
+    else:
+        photo_line = ""
+    
     # Use SCHEDULED times from work schedule, not actual button press times!
     scheduled_start = session.get('scheduled_start', 'N/A')  # HH:MM format from schedule
     scheduled_end = session.get('scheduled_end', 'N/A')  # HH:MM format from schedule
@@ -668,7 +675,7 @@ async def send_overtime_email(request: EmailSendRequest):
         end_time=actual_end_str,  # Use actual end time with Lithuania timezone
         overtime_hours=f"{overtime_hours:.2f}",
         overtime_minutes=overtime_minutes,
-        photo_count=len(session.get('photos', []))
+        photo_line=photo_line
     )
     
     # Convert to HTML
