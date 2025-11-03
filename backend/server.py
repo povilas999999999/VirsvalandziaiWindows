@@ -155,18 +155,29 @@ def send_email_with_photos(recipient: str, subject: str, body: str, photos: List
         msg.attach(MIMEText(body, 'html'))
         
         # Attach photos
+        logger.info(f"Attempting to attach {len(photos)} photos")
         for idx, photo_base64 in enumerate(photos):
             try:
-                # Decode base64 photo
-                photo_data = base64.b64decode(photo_base64.split(',')[1] if ',' in photo_base64 else photo_base64)
+                logger.info(f"Processing photo {idx+1}, base64 length: {len(photo_base64) if photo_base64 else 0}")
                 
-                part = MIMEBase('application', 'octet-stream')
+                # Decode base64 photo
+                # Handle both formats: "data:image/jpeg;base64,xxxxx" and raw base64
+                if ',' in photo_base64:
+                    photo_data = base64.b64decode(photo_base64.split(',')[1])
+                else:
+                    photo_data = base64.b64decode(photo_base64)
+                
+                logger.info(f"Photo {idx+1} decoded successfully, size: {len(photo_data)} bytes")
+                
+                part = MIMEBase('image', 'jpeg')
                 part.set_payload(photo_data)
                 encoders.encode_base64(part)
                 part.add_header('Content-Disposition', f'attachment; filename=darbo_nuotrauka_{idx+1}.jpg')
                 msg.attach(part)
+                logger.info(f"Photo {idx+1} attached successfully")
             except Exception as e:
                 logger.error(f"Error attaching photo {idx}: {str(e)}")
+                logger.error(f"Photo base64 preview: {photo_base64[:50] if photo_base64 else 'None'}...")
         
         # Connect to Gmail SMTP with SSL
         with smtplib.SMTP_SSL('smtp.gmail.com', 465) as server:
