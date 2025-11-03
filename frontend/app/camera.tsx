@@ -160,26 +160,29 @@ const styles = StyleSheet.create({
   },
   buttonContainer: {
     flexDirection: 'row',
-    justifyContent: 'space-around',
-    paddingVertical: 20,
+    justifyContent: 'center',
+    gap: 16,
+    paddingVertical: 24,
     paddingHorizontal: 20,
     backgroundColor: 'black',
   },
-  button: {
-    flexDirection: 'row',
+  ovalButton: {
+    flexDirection: 'column',
     alignItems: 'center',
+    justifyContent: 'center',
     backgroundColor: '#374151',
-    paddingVertical: 12,
-    paddingHorizontal: 24,
-    borderRadius: 8,
-    gap: 8,
+    paddingVertical: 16,
+    paddingHorizontal: 32,
+    borderRadius: 50,
+    minWidth: 120,
+    gap: 6,
   },
   saveButton: {
     backgroundColor: '#22c55e',
   },
   buttonText: {
     color: 'white',
-    fontSize: 16,
+    fontSize: 14,
     fontWeight: '600',
   },
 });
