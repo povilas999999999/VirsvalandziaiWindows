@@ -88,17 +88,38 @@ export default function Index() {
 
       // Manual permission request (when user clicks button)
       
-      // Location
+      // Location (Foreground first, then Background)
       if (locationPerms.status !== 'granted') {
         const { status: locationStatus } = await Location.requestForegroundPermissionsAsync();
         if (locationStatus === 'granted') {
           setLocationPermission(true);
           permissionsGranted.push('✅ Vietos leidimas');
+          
+          // Request background location if foreground granted
+          const backgroundPerms = await Location.requestBackgroundPermissionsAsync();
+          if (backgroundPerms.status === 'granted') {
+            permissionsGranted.push('✅ Foninė vieta');
+          } else {
+            permissionsFailed.push('⚠️ Foninė vieta (rekomenduojama)');
+          }
         } else {
           permissionsFailed.push('❌ Vietos leidimas');
         }
       } else {
         permissionsGranted.push('✅ Vietos leidimas');
+        
+        // Check background permission separately
+        const backgroundPerms = await Location.getBackgroundPermissionsAsync();
+        if (backgroundPerms.status !== 'granted') {
+          const { status: bgStatus } = await Location.requestBackgroundPermissionsAsync();
+          if (bgStatus === 'granted') {
+            permissionsGranted.push('✅ Foninė vieta');
+          } else {
+            permissionsFailed.push('⚠️ Foninė vieta (rekomenduojama)');
+          }
+        } else {
+          permissionsGranted.push('✅ Foninė vieta');
+        }
       }
 
       // Camera
