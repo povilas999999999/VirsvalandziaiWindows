@@ -62,24 +62,29 @@ export default function CameraScreen() {
   };
 
   const retake = () => {
-    setPhoto(null);
+    setPhotoUri(null);
+    setPhotoBase64(null);
   };
 
-  if (photo) {
+  if (photoUri) {
     return (
       <SafeAreaView style={styles.container}>
-        <Image source={{ uri: photo }} style={styles.preview} />
+        <Image source={{ uri: photoUri }} style={styles.preview} />
         <View style={styles.buttonContainer}>
-          <TouchableOpacity style={styles.button} onPress={retake} disabled={isSaving}>
-            <Ionicons name="refresh" size={24} color="white" />
-            <Text style={styles.buttonText}>Fotografuoti iš naujo</Text>
+          <TouchableOpacity 
+            style={styles.ovalButton} 
+            onPress={retake} 
+            disabled={isSaving}
+          >
+            <Ionicons name="refresh" size={28} color="white" />
+            <Text style={styles.buttonText}>Iš naujo</Text>
           </TouchableOpacity>
           <TouchableOpacity 
-            style={[styles.button, styles.saveButton]} 
+            style={[styles.ovalButton, styles.saveButton]} 
             onPress={savePhoto}
             disabled={isSaving}
           >
-            <Ionicons name="checkmark" size={24} color="white" />
+            <Ionicons name="checkmark" size={28} color="white" />
             <Text style={styles.buttonText}>
               {isSaving ? 'Saugoma...' : 'Išsaugoti'}
             </Text>
