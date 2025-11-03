@@ -20,6 +20,7 @@ export default function Index() {
   const [cameraPermission, setCameraPermission] = useState(false);
   const intervalRef = useRef<any>(null);
   const reminderIntervalRef = useRef<any>(null);
+  const locationCheckRef = useRef<any>(null);
 
   useEffect(() => {
     loadSettings();
