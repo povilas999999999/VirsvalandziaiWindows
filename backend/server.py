@@ -1,7 +1,6 @@
 from fastapi import FastAPI, APIRouter, UploadFile, File, HTTPException
 from dotenv import load_dotenv
 from starlette.middleware.cors import CORSMiddleware
-from motor.motor_asyncio import AsyncIOMotorClient
 import os
 import logging
 from pathlib import Path
@@ -16,23 +15,36 @@ from email.mime.text import MIMEText
 from email.mime.base import MIMEBase
 from email import encoders
 import base64
-import io
+import json
 import asyncio
-import tempfile
+from io import BytesIO
 
-# Lithuania timezone - automatically handles EET/EEST (winter/summer time)
+# Lithuania timezone
 LITHUANIA_TZ = ZoneInfo("Europe/Vilnius")
 
 ROOT_DIR = Path(__file__).parent
+DATA_DIR = ROOT_DIR / 'data'
+PHOTOS_DIR = DATA_DIR / 'photos'
+
+# Ensure directories exist
+DATA_DIR.mkdir(exist_ok=True)
+PHOTOS_DIR.mkdir(exist_ok=True)
+
 load_dotenv(ROOT_DIR / '.env')
 
-# MongoDB connection
-mongo_url = os.environ.get('MONGO_URL', 'mongodb://localhost:27017')
-client = AsyncIOMotorClient(mongo_url)
-db_name = os.environ.get('DB_NAME', 'overtime_tracker')
-db = client[db_name]
+# JSON file paths
+SESSIONS_FILE = DATA_DIR / 'sessions.json'
+SCHEDULES_FILE = DATA_DIR / 'schedules.json'
+SETTINGS_FILE = DATA_DIR / 'settings.json'
 
-# Create the main app without a prefix
+# Initialize files if they don't exist
+for file_path in [SESSIONS_FILE, SCHEDULES_FILE]:
+    if not file_path.exists():
+        file_path.write_text('[]')
+if not SETTINGS_FILE.exists():
+    SETTINGS_FILE.write_text('{}')
+
+# Create the main app
 app = FastAPI()
 
 # Create a router with the /api prefix
@@ -45,18 +57,34 @@ logging.basicConfig(
 )
 logger = logging.getLogger(__name__)
 
+# Helper functions for JSON storage
+def read_json(file_path):
+    """Read JSON file"""
+    try:
+        with open(file_path, 'r', encoding='utf-8') as f:
+            return json.load(f)
+    except Exception as e:
+        logger.error(f"Error reading {file_path}: {e}")
+        return [] if file_path != SETTINGS_FILE else {}
+
+def write_json(file_path, data):
+    """Write JSON file"""
+    try:
+        with open(file_path, 'w', encoding='utf-8') as f:
+            json.dump(data, f, indent=2, ensure_ascii=False, default=str)
+        return True
+    except Exception as e:
+        logger.error(f"Error writing {file_path}: {e}")
+        return False
+
 # Models
 class WorkSchedule(BaseModel):
     id: str = Field(default_factory=lambda: str(uuid.uuid4()))
-    work_days: List[dict]  # [{"date": "2025-01-15", "start": "09:00", "end": "17:00"}]
-    uploaded_at: datetime = Field(default_factory=datetime.utcnow)
-    pdf_filename: str
+    month: str  # YYYY-MM format
+    work_days: List[dict]  # List of {date: "YYYY-MM-DD", start: "HH:MM", end: "HH:MM"}
+    uploaded_at: datetime = Field(default_factory=lambda: datetime.now(LITHUANIA_TZ))
 
 class AppSettings(BaseModel):
-    id: str = Field(default_factory=lambda: str(uuid.uuid4()))
-    reminder_interval: int = 15  # minutes
-    reminder_duration: int = 10  # seconds
-    work_location: Optional[dict] = None  # {"latitude": 0, "longitude": 0, "radius": 100}
     recipient_email: str = "povilas999999999@yahoo.com"
     email_subject: str = "Prašau apmokėti už viršvalandžius"
     email_body_template: str = """Sveiki,
@@ -69,42 +97,44 @@ Darbo pabaiga: {end_time}
 Viršvalandžiai: {overtime_hours} val. ({overtime_minutes} min.)
 {photo_line}
 Pagarbiai"""
-    geofence_radius: int = 100  # meters
-    overtime_threshold_minutes: int = 5  # minutes to wait after scheduled end before sending email
-    end_of_day_reminder_minutes: int = 15  # minutes before scheduled end to start reminding
-    auto_send_email_on_geofence: bool = False  # if False, ask user; if True, send automatically
-    updated_at: datetime = Field(default_factory=datetime.utcnow)
+    geofence_radius: int = 100
+    overtime_threshold_minutes: int = 5
+    end_of_day_reminder_minutes: int = 15
+    auto_send_email_on_geofence: bool = False
+    work_location: Optional[dict] = None
+    updated_at: datetime = Field(default_factory=lambda: datetime.now(LITHUANIA_TZ))
 
 class WorkSession(BaseModel):
     id: str = Field(default_factory=lambda: str(uuid.uuid4()))
     date: str
     start_time: datetime
     end_time: Optional[datetime] = None
-    start_latitude: Optional[float] = None
-    start_longitude: Optional[float] = None
-    end_latitude: Optional[float] = None
-    end_longitude: Optional[float] = None
-    photos: List[str] = []  # base64 encoded photos
+    latitude: float
+    longitude: float
     scheduled_start: Optional[str] = None
     scheduled_end: Optional[str] = None
-    overtime_minutes: Optional[int] = None
+    overtime_minutes: int = 0
+    photo_ids: List[str] = []  # List of photo filenames
     email_sent: bool = False
-    created_at: datetime = Field(default_factory=datetime.utcnow)
 
-class PDFUploadRequest(BaseModel):
-    pdf_base64: str
-    filename: str
+class WorkSessionStart(BaseModel):
+    date: str
+    latitude: float
+    longitude: float
 
-class ImageUploadRequest(BaseModel):
-    image_base64: str
+class WorkSessionEnd(BaseModel):
+    session_id: str
+    latitude: float
+    longitude: float
 
-class ManualScheduleRequest(BaseModel):
-    work_days: List[dict]  # [{\"date\": \"2025-01-15\", \"start\": \"09:00\", \"end\": \"17:00\"}]
+class PhotoUpload(BaseModel):
+    session_id: str
+    photo_base64: str
+
+class EmailSendRequest(BaseModel):
+    session_id: str
 
 class SettingsUpdate(BaseModel):
-    reminder_interval: Optional[int] = None
-    reminder_duration: Optional[int] = None
-    work_location: Optional[dict] = None
     recipient_email: Optional[str] = None
     email_subject: Optional[str] = None
     email_body_template: Optional[str] = None
@@ -112,37 +142,11 @@ class SettingsUpdate(BaseModel):
     overtime_threshold_minutes: Optional[int] = None
     end_of_day_reminder_minutes: Optional[int] = None
     auto_send_email_on_geofence: Optional[bool] = None
+    work_location: Optional[dict] = None
 
-class PhotoUpload(BaseModel):
-    session_id: str
-    photo_base64: str
-
-class WorkSessionStart(BaseModel):
-    date: str
-    latitude: float
-    longitude: float
-    start_timestamp: str  # ISO format timestamp from frontend
-
-class WorkSessionEnd(BaseModel):
-    session_id: str
-    latitude: float
-    longitude: float
-
-class WorkSessionEdit(BaseModel):
-    session_id: str
-    start_time: str  # ISO format
-    end_time: Optional[str] = None  # ISO format
-    date: str
-
-class EmailSendRequest(BaseModel):
-    session_id: str
-
-# Helper Functions
-# PDF/Image AI parsing removed to avoid emergentintegrations dependency
-# Use manual schedule entry endpoint instead: /api/schedule/manual
-
-def send_email_with_photos(recipient: str, subject: str, body: str, photos: List[str]):
-    """Send email with photos attached using Gmail SMTP"""
+# Email sending function
+def send_email_with_photos(recipient: str, subject: str, body: str, photo_ids: List[str]):
+    """Send email with photos attached"""
     try:
         sender_email = os.getenv('SENDER_EMAIL', 'pauliusbosas.nvc@gmail.com')
         sender_password = os.getenv('SENDER_PASSWORD', 'afsgfbwuirqgyafg')
@@ -155,19 +159,18 @@ def send_email_with_photos(recipient: str, subject: str, body: str, photos: List
         msg.attach(MIMEText(body, 'html'))
         
         # Attach photos
-        logger.info(f"Attempting to attach {len(photos)} photos")
-        for idx, photo_base64 in enumerate(photos):
+        logger.info(f"Attempting to attach {len(photo_ids)} photos")
+        for idx, photo_id in enumerate(photo_ids):
             try:
-                logger.info(f"Processing photo {idx+1}, base64 length: {len(photo_base64) if photo_base64 else 0}")
+                photo_path = PHOTOS_DIR / photo_id
+                if not photo_path.exists():
+                    logger.warning(f"Photo {photo_id} not found")
+                    continue
                 
-                # Decode base64 photo
-                # Handle both formats: "data:image/jpeg;base64,xxxxx" and raw base64
-                if ',' in photo_base64:
-                    photo_data = base64.b64decode(photo_base64.split(',')[1])
-                else:
-                    photo_data = base64.b64decode(photo_base64)
+                with open(photo_path, 'rb') as f:
+                    photo_data = f.read()
                 
-                logger.info(f"Photo {idx+1} decoded successfully, size: {len(photo_data)} bytes")
+                logger.info(f"Photo {idx+1} loaded, size: {len(photo_data)} bytes")
                 
                 part = MIMEBase('image', 'jpeg')
                 part.set_payload(photo_data)
@@ -176,8 +179,7 @@ def send_email_with_photos(recipient: str, subject: str, body: str, photos: List
                 msg.attach(part)
                 logger.info(f"Photo {idx+1} attached successfully")
             except Exception as e:
-                logger.error(f"Error attaching photo {idx}: {str(e)}")
-                logger.error(f"Photo base64 preview: {photo_base64[:50] if photo_base64 else 'None'}...")
+                logger.error(f"Error attaching photo {photo_id}: {str(e)}")
         
         # Connect to Gmail SMTP with SSL
         with smtplib.SMTP_SSL('smtp.gmail.com', 465) as server:
@@ -194,458 +196,255 @@ def send_email_with_photos(recipient: str, subject: str, body: str, photos: List
 # Routes
 @api_router.get("/")
 async def root():
-    return {"message": "Overtime Tracking API"}
+    return {"message": "Overtime Tracking API (JSON Storage)"}
 
-# PDF upload endpoint removed - use /api/schedule/manual instead
+@api_router.get("/health")
+async def health_check():
+    return {"status": "healthy", "storage": "json"}
 
+# Schedule endpoints
 @api_router.get("/schedule/current")
 async def get_current_schedule():
     """Get the most recent schedule"""
-    schedule = await db.schedules.find_one(sort=[("uploaded_at", -1)])
-    if not schedule:
+    schedules = read_json(SCHEDULES_FILE)
+    if not schedules:
         return {"schedule": None}
-    return {"schedule": WorkSchedule(**schedule).dict()}
+    
+    # Sort by uploaded_at descending
+    schedules.sort(key=lambda x: x.get('uploaded_at', ''), reverse=True)
+    return {"schedule": schedules[0]}
 
 @api_router.delete("/schedule/{schedule_id}")
 async def delete_schedule(schedule_id: str):
     """Delete a schedule"""
-    result = await db.schedules.delete_one({"id": schedule_id})
-    if result.deleted_count == 0:
-        raise HTTPException(status_code=404, detail="Schedule not found")
-    return {"success": True, "message": "Schedule deleted"}
+    schedules = read_json(SCHEDULES_FILE)
+    schedules = [s for s in schedules if s.get('id') != schedule_id]
+    write_json(SCHEDULES_FILE, schedules)
+    return {"success": True}
 
-@api_router.post("/schedule/upload-file")
-async def upload_schedule_file(request: dict):
-    """Upload Excel/CSV/TXT file with work schedule
-    
-    Request body:
-        file_content: base64 encoded file
-        file_name: filename (e.g., schedule.csv)
-        year: (optional) year for day-number format (default: current year)
-        month: (optional) month for day-number format (default: current month)
-    """
-    try:
-        file_content = request.get('file_content')  # base64 encoded
-        file_name = request.get('file_name', 'schedule.csv')
-        year = request.get('year')  # optional
-        month = request.get('month')  # optional
-        
-        if not file_content:
-            raise HTTPException(status_code=400, detail="No file content provided")
-        
-        # Decode base64
-        file_data = base64.b64decode(file_content.split(',')[1] if ',' in file_content else file_content)
-        
-        # Determine file type
-        file_ext = file_name.lower().split('.')[-1]
-        
-        # Prepare year_month tuple
-        year_month = None
-        if year and month:
-            year_month = (int(year), int(month))
-        
-        work_days = []
-        
-        if file_ext in ['xlsx', 'xls']:
-            # Excel file
-            import pandas as pd
-            with tempfile.NamedTemporaryFile(delete=False, suffix=f'.{file_ext}') as tmp:
-                tmp.write(file_data)
-                tmp_path = tmp.name
-            
-            try:
-                df = pd.read_excel(tmp_path)
-                work_days = parse_dataframe_to_schedule(df, year_month)
-            finally:
-                os.unlink(tmp_path)
-                
-        elif file_ext == 'csv':
-            # CSV file
-            import pandas as pd
-            import io
-            df = pd.read_csv(io.BytesIO(file_data))
-            work_days = parse_dataframe_to_schedule(df, year_month)
-            
-        elif file_ext == 'txt':
-            # TXT file - expect format: date,start,end per line
-            text_content = file_data.decode('utf-8')
-            lines = text_content.strip().split('\n')
-            
-            for line in lines:
-                line = line.strip()
-                if not line or line.startswith('#'):
-                    continue
-                    
-                parts = [p.strip() for p in line.split(',')]
-                if len(parts) >= 3:
-                    work_days.append({
-                        'date': parts[0],
-                        'start': parts[1],
-                        'end': parts[2]
-                    })
-        else:
-            raise HTTPException(status_code=400, detail=f"Unsupported file type: {file_ext}")
-        
-        if not work_days:
-            raise HTTPException(status_code=400, detail="No valid schedule data found in file")
-        
-        # Save to database
-        schedule = WorkSchedule(
-            work_days=work_days,
-            pdf_filename=file_name
-        )
-        await db.schedules.insert_one(schedule.dict())
-        
-        return {"success": True, "schedule": schedule.dict(), "parsed_days": len(work_days)}
-        
-    except Exception as e:
-        logger.error(f"Error processing file: {str(e)}")
-        raise HTTPException(status_code=500, detail=f"Failed to process file: {str(e)}")
+@api_router.post("/schedule/manual")
+async def create_manual_schedule(schedule: WorkSchedule):
+    """Create a manual schedule"""
+    schedules = read_json(SCHEDULES_FILE)
+    schedules.append(schedule.dict())
+    write_json(SCHEDULES_FILE, schedules)
+    return {"success": True, "schedule": schedule.dict()}
 
-def parse_dataframe_to_schedule(df, year_month=None):
-    """Parse pandas DataFrame to schedule format
-    
-    Supports formats:
-    1. Full date format: date (YYYY-MM-DD), start (HH:MM), end (HH:MM)
-    2. Day number format: day (1-31), start (HH:MM), end (HH:MM)
-    3. Multi-month format: Multiple rows with day numbers spanning multiple months
-    
-    Args:
-        df: pandas DataFrame
-        year_month: Optional tuple (year, month) for day number format. 
-                   If None, uses current year and month.
-    """
-    from datetime import datetime
-    from calendar import monthrange
+# Parse CSV/TXT schedule
+def parse_schedule_text(text: str, month: str):
+    """Parse schedule from CSV/TXT text"""
     work_days = []
+    lines = text.strip().split('\n')
     
-    # Find columns
-    day_col = None
-    start_col = None
-    end_col = None
-    
-    for col in df.columns:
-        col_lower = str(col).lower().strip()
-        if 'day' in col_lower or 'diena' in col_lower:
-            day_col = col
-        elif 'date' in col_lower or 'data' in col_lower:
-            day_col = col
-        elif 'start' in col_lower or 'pradž' in col_lower or 'prad' in col_lower:
-            start_col = col
-        elif 'end' in col_lower or 'pabaig' in col_lower or 'pab' in col_lower:
-            end_col = col
-    
-    # If not found, use first 3 columns
-    if not day_col and len(df.columns) >= 1:
-        day_col = df.columns[0]
-    if not start_col and len(df.columns) >= 2:
-        start_col = df.columns[1]
-    if not end_col and len(df.columns) >= 3:
-        end_col = df.columns[2]
-    
-    if not (day_col and start_col and end_col):
-        raise ValueError("Could not identify day/date, start, and end columns")
-    
-    # Determine starting year and month
-    if not year_month:
-        now = datetime.now()
-        current_year, current_month = now.year, now.month
-    else:
-        current_year, current_month = year_month
-    
-    # Track current month for multi-month detection
-    working_year = current_year
-    working_month = current_month
-    last_day_num = 0
-    
-    for idx, row in df.iterrows():
+    for line in lines[1:]:  # Skip header
+        parts = line.strip().split(',')
+        if len(parts) < 3:
+            continue
+        
         try:
-            day_val = str(row[day_col]).strip()
-            start_val = str(row[start_col]).strip()
-            end_val = str(row[end_col]).strip()
+            day = parts[0].strip()
+            start_time = parts[1].strip()
+            end_time = parts[2].strip()
             
-            # Skip empty rows
-            if day_val in ['', 'nan', 'NaN', 'None']:
+            if not day or not start_time or not end_time:
                 continue
             
-            # Skip rows with P, M, A, BN markers (non-work days)
-            if end_val.upper() in ['P', 'M', 'A', 'BN'] or start_val.upper() in ['P', 'M', 'A', 'BN']:
-                logger.debug(f"Skipping non-work day: {day_val}")
-                continue
+            # Construct full date
+            year, month_num = month.split('-')
+            date_str = f"{year}-{month_num}-{day.zfill(2)}"
             
-            # Skip rows with empty or invalid start time
-            if start_val in ['', 'nan', 'NaN', 'None', '00:00']:
-                logger.debug(f"Skipping day {day_val} - no valid start time")
+            # Validate date
+            try:
+                datetime.strptime(date_str, '%Y-%m-%d')
+            except ValueError:
+                logger.warning(f"Day {day} invalid for {month}")
                 continue
-            
-            # Check if day_val is a full date or just day number
-            if '-' in day_val or '/' in day_val:
-                # Full date format
-                date_str = day_val
-            else:
-                # Day number format - convert to full date
-                try:
-                    day_num = int(float(day_val))  # float first to handle "1.0"
-                    
-                    if not (1 <= day_num <= 31):
-                        logger.warning(f"Invalid day number: {day_val}")
-                        continue
-                    
-                    # Multi-month detection: if day number goes backwards, move to next month
-                    if last_day_num > 0 and day_num < last_day_num:
-                        # Day number decreased - likely new month
-                        working_month += 1
-                        if working_month > 12:
-                            working_month = 1
-                            working_year += 1
-                        logger.info(f"🔄 DETECTED NEW MONTH: {working_year}-{working_month:02d} (day went from {last_day_num} to {day_num})")
-                    
-                    # Check if day_num is valid for this month
-                    max_day = monthrange(working_year, working_month)[1]
-                    if day_num > max_day:
-                        logger.warning(f"Day {day_num} invalid for {working_year}-{working_month:02d} (max: {max_day})")
-                        continue
-                    
-                    date_str = f"{working_year:04d}-{working_month:02d}-{day_num:02d}"
-                    last_day_num = day_num
-                    
-                except ValueError:
-                    logger.warning(f"Could not parse day: {day_val}")
-                    continue
             
             work_days.append({
-                'date': date_str,
-                'start': start_val,
-                'end': end_val
+                "date": date_str,
+                "start": start_time,
+                "end": end_time
             })
-            
         except Exception as e:
-            logger.warning(f"Skipping row due to error: {e}")
+            logger.error(f"Error parsing line '{line}': {e}")
             continue
     
     logger.info(f"Successfully parsed {len(work_days)} work days")
     return work_days
 
-@api_router.post("/schedule/manual")
-async def upload_manual_schedule(request: ManualScheduleRequest):
-    """Upload manually entered schedule"""
+@api_router.post("/schedule/upload-file")
+async def upload_schedule_file(file: UploadFile = File(...), month: str = None):
+    """Upload schedule CSV/TXT file"""
     try:
-        # Validate work_days
-        if not request.work_days or len(request.work_days) == 0:
-            raise HTTPException(status_code=400, detail="No work days provided")
+        content = await file.read()
+        text = content.decode('utf-8')
         
-        # Save to database
+        if not month:
+            now = datetime.now(LITHUANIA_TZ)
+            month = now.strftime('%Y-%m')
+        
+        work_days = parse_schedule_text(text, month)
+        
+        if not work_days:
+            raise HTTPException(status_code=400, detail="No valid work days found")
+        
         schedule = WorkSchedule(
-            work_days=request.work_days,
-            pdf_filename="manual_entry"
+            month=month,
+            work_days=work_days
         )
-        await db.schedules.insert_one(schedule.dict())
+        
+        schedules = read_json(SCHEDULES_FILE)
+        schedules.append(schedule.dict())
+        write_json(SCHEDULES_FILE, schedules)
         
         return {"success": True, "schedule": schedule.dict()}
-        
     except Exception as e:
-        logger.error(f"Error saving manual schedule: {str(e)}")
-        raise HTTPException(status_code=500, detail=f"Failed to save schedule: {str(e)}")
+        logger.error(f"Error uploading schedule: {str(e)}")
+        raise HTTPException(status_code=500, detail=str(e))
 
-@api_router.post("/settings")
-async def update_settings(settings: SettingsUpdate):
-    """Update app settings"""
-    # Get existing settings or create new
-    existing = await db.settings.find_one()
-    
-    if existing:
-        # Update existing
-        update_data = {k: v for k, v in settings.dict().items() if v is not None}
-        update_data['updated_at'] = datetime.utcnow()
-        await db.settings.update_one({"id": existing["id"]}, {"$set": update_data})
-        updated = await db.settings.find_one({"id": existing["id"]})
-        return {"success": True, "settings": AppSettings(**updated).dict()}
-    else:
-        # Create new
-        new_settings = AppSettings(**settings.dict(exclude_none=True))
-        await db.settings.insert_one(new_settings.dict())
-        return {"success": True, "settings": new_settings.dict()}
-
-@api_router.get("/settings")
-async def get_settings():
-    """Get app settings"""
-    settings = await db.settings.find_one()
-    if not settings:
-        # Return defaults
-        default_settings = AppSettings()
-        await db.settings.insert_one(default_settings.dict())
-        return {"settings": default_settings.dict()}
-    return {"settings": AppSettings(**settings).dict()}
-
+# Work session endpoints
 @api_router.post("/session/start")
 async def start_work_session(request: WorkSessionStart):
-    """Start a work session"""
-    # Get current schedule to find expected times
-    schedule = await db.schedules.find_one(sort=[("uploaded_at", -1)])
+    """Start a new work session"""
+    sessions = read_json(SESSIONS_FILE)
     
-    scheduled_times = None
-    if schedule:
-        work_days = schedule.get('work_days', [])
-        for day in work_days:
+    # Get schedule for today
+    schedules = read_json(SCHEDULES_FILE)
+    scheduled_start = None
+    scheduled_end = None
+    
+    if schedules:
+        schedules.sort(key=lambda x: x.get('uploaded_at', ''), reverse=True)
+        current_schedule = schedules[0]
+        
+        for day in current_schedule.get('work_days', []):
             if day['date'] == request.date:
-                scheduled_times = {"start": day['start'], "end": day['end']}
+                scheduled_start = day['start']
+                scheduled_end = day['end']
                 break
-    
-    # Use timestamp from frontend (already in local timezone)
-    start_time = datetime.fromisoformat(request.start_timestamp.replace('Z', '+00:00'))
     
     session = WorkSession(
         date=request.date,
-        start_time=start_time,
-        start_latitude=request.latitude,
-        start_longitude=request.longitude,
-        scheduled_start=scheduled_times['start'] if scheduled_times else None,
-        scheduled_end=scheduled_times['end'] if scheduled_times else None
+        start_time=datetime.now(LITHUANIA_TZ),
+        latitude=request.latitude,
+        longitude=request.longitude,
+        scheduled_start=scheduled_start,
+        scheduled_end=scheduled_end
     )
     
-    await db.sessions.insert_one(session.dict())
+    sessions.append(session.dict())
+    write_json(SESSIONS_FILE, sessions)
+    
     logger.info(f"Started work session at GPS: {request.latitude}, {request.longitude}")
+    
     return {"success": True, "session": session.dict()}
 
 @api_router.post("/session/end")
 async def end_work_session(request: WorkSessionEnd):
-    """End a work session and calculate overtime"""
-    session = await db.sessions.find_one({"id": request.session_id})
+    """End a work session"""
+    sessions = read_json(SESSIONS_FILE)
+    
+    session = next((s for s in sessions if s['id'] == request.session_id), None)
     if not session:
         raise HTTPException(status_code=404, detail="Session not found")
     
-    # Get current time in Lithuania timezone
     end_time = datetime.now(LITHUANIA_TZ)
+    session['end_time'] = end_time.isoformat()
     
-    start_time = session['start_time']
-    
-    # Ensure start_time has timezone info
-    if start_time.tzinfo is None:
-        # If start_time is naive, assume it's in Lithuania time
-        start_time = start_time.replace(tzinfo=LITHUANIA_TZ)
-    
+    # Calculate overtime
     overtime_minutes = 0
     if session.get('scheduled_end'):
-        # Calculate overtime based on actual end time vs scheduled end time
-        from datetime import datetime as dt
-        
-        # Get scheduled end time
-        scheduled_end_str = session['scheduled_end']  # "HH:MM"
-        scheduled_end_time = dt.strptime(scheduled_end_str, "%H:%M").time()
-        
-        # Combine with today's date in Lithuania timezone
-        scheduled_end_datetime = datetime.combine(end_time.date(), scheduled_end_time)
-        scheduled_end_datetime = scheduled_end_datetime.replace(tzinfo=LITHUANIA_TZ)
-        
-        # Calculate overtime: how many minutes AFTER scheduled end time
-        overtime_seconds = (end_time - scheduled_end_datetime).total_seconds()
-        overtime_minutes = max(0, int(overtime_seconds / 60))
-        
-        logger.info(f"Overtime calculation: end_time={end_time}, scheduled_end={scheduled_end_datetime}, overtime_minutes={overtime_minutes}")
+        try:
+            scheduled_end_str = session['scheduled_end']
+            hours, minutes = map(int, scheduled_end_str.split(':'))
+            
+            scheduled_end_dt = end_time.replace(hour=hours, minute=minutes, second=0, microsecond=0)
+            
+            if end_time > scheduled_end_dt:
+                overtime_minutes = int((end_time - scheduled_end_dt).total_seconds() / 60)
+            
+            logger.info(f"Overtime calculation: end_time={end_time}, scheduled_end={scheduled_end_dt}, overtime_minutes={overtime_minutes}")
+        except Exception as e:
+            logger.error(f"Error calculating overtime: {e}")
     
-    # Update session with end time and GPS
-    await db.sessions.update_one(
-        {"id": request.session_id},
-        {"$set": {
-            "end_time": end_time,
-            "end_latitude": request.latitude,
-            "end_longitude": request.longitude,
-            "overtime_minutes": overtime_minutes
-        }}
-    )
+    session['overtime_minutes'] = overtime_minutes
+    
+    # Update sessions
+    sessions = [s if s['id'] != request.session_id else session for s in sessions]
+    write_json(SESSIONS_FILE, sessions)
     
     logger.info(f"Ended work session at GPS: {request.latitude}, {request.longitude}, overtime: {overtime_minutes} min")
     
-    # Get settings to check if auto-send email
-    settings = await db.settings.find_one()
-    auto_send = settings.get('auto_send_email_on_geofence', False) if settings else False
-    
-    # Auto-send email if enabled and there are overtime minutes
-    if auto_send and overtime_minutes > 0:
+    # Auto-send email if configured
+    settings = read_json(SETTINGS_FILE)
+    if settings and overtime_minutes > 0:
         try:
-            updated_session = await db.sessions.find_one({"id": request.session_id})
-            recipient = settings.get('recipient_email', 'povilas999999999@yahoo.com')
-            subject = settings.get('email_subject', 'Prašau apmokėti už viršvalandžius')
-            email_template = settings.get('email_body_template', AppSettings().email_body_template)
-            
-            overtime_hours = overtime_minutes / 60
-            scheduled_start = updated_session.get('scheduled_start', 'N/A')
-            
-            # Format end time
-            end_time_tz = end_time.astimezone(LITHUANIA_TZ)
-            actual_end_str = end_time_tz.strftime('%H:%M')
-            
-            body_text = email_template.format(
-                date=updated_session['date'],
-                start_time=scheduled_start,
-                end_time=actual_end_str,
-                overtime_hours=f"{overtime_hours:.2f}",
-                overtime_minutes=overtime_minutes,
-                photo_count=len(updated_session.get('photos', []))
-            )
-            
-            body_html = f"""
-            <html>
-            <body>
-                <pre style="font-family: Arial, sans-serif; font-size: 14px; line-height: 1.6;">
-{body_text}
-                </pre>
-            </body>
-            </html>
-            """
-            
-            send_email_with_photos(recipient, subject, body_html, updated_session.get('photos', []))
-            
-            # Mark email as sent
-            await db.sessions.update_one(
-                {"id": request.session_id},
-                {"$set": {"email_sent": True}}
-            )
-            
-            logger.info(f"Auto-sent overtime email for session {request.session_id}")
-            
+            await send_overtime_email(EmailSendRequest(session_id=request.session_id))
         except Exception as e:
-            logger.error(f"Failed to auto-send email: {str(e)}")
-            # Don't fail the session end if email fails
+            logger.error(f"Auto-email failed: {e}")
     
-    updated_session = await db.sessions.find_one({"id": request.session_id})
-    return {"success": True, "session": WorkSession(**updated_session).dict(), "email_sent": auto_send and overtime_minutes > 0}
+    return {"success": True, "session": session, "overtime_minutes": overtime_minutes}
 
 @api_router.post("/session/photo")
 async def add_session_photo(request: PhotoUpload):
     """Add a photo to a work session"""
-    session = await db.sessions.find_one({"id": request.session_id})
+    sessions = read_json(SESSIONS_FILE)
+    
+    session = next((s for s in sessions if s['id'] == request.session_id), None)
     if not session:
         raise HTTPException(status_code=404, detail="Session not found")
     
-    # Add photo to session
-    photos = session.get('photos', [])
-    photos.append(request.photo_base64)
+    # Save photo as file
+    photo_id = f"{request.session_id}_{len(session.get('photo_ids', []))}_{uuid.uuid4().hex[:8]}.jpg"
+    photo_path = PHOTOS_DIR / photo_id
     
-    await db.sessions.update_one(
-        {"id": request.session_id},
-        {"$set": {"photos": photos}}
-    )
-    
-    return {"success": True, "photo_count": len(photos)}
+    try:
+        # Decode base64
+        photo_data = base64.b64decode(request.photo_base64)
+        
+        # Save to file
+        with open(photo_path, 'wb') as f:
+            f.write(photo_data)
+        
+        logger.info(f"Photo saved: {photo_id}, size: {len(photo_data)} bytes")
+        
+        # Add to session
+        if 'photo_ids' not in session:
+            session['photo_ids'] = []
+        session['photo_ids'].append(photo_id)
+        
+        # Update sessions
+        sessions = [s if s['id'] != request.session_id else session for s in sessions]
+        write_json(SESSIONS_FILE, sessions)
+        
+        return {"success": True, "photo_count": len(session['photo_ids'])}
+    except Exception as e:
+        logger.error(f"Error saving photo: {e}")
+        raise HTTPException(status_code=500, detail=f"Failed to save photo: {str(e)}")
 
 @api_router.get("/session/active")
 async def get_active_session():
     """Get the current active session"""
+    sessions = read_json(SESSIONS_FILE)
+    
     # Find session without end_time
-    session = await db.sessions.find_one({"end_time": None}, sort=[("start_time", -1)])
-    if not session:
+    active = next((s for s in sessions if not s.get('end_time')), None)
+    
+    if not active:
         return {"session": None}
-    return {"session": WorkSession(**session).dict()}
+    
+    return {"session": active}
 
 @api_router.post("/email/send")
 async def send_overtime_email(request: EmailSendRequest):
     """Send overtime email with photos"""
-    session = await db.sessions.find_one({"id": request.session_id})
+    sessions = read_json(SESSIONS_FILE)
+    
+    session = next((s for s in sessions if s['id'] == request.session_id), None)
     if not session:
         raise HTTPException(status_code=404, detail="Session not found")
     
-    settings = await db.settings.find_one()
+    settings = read_json(SETTINGS_FILE)
     if not settings:
         settings = AppSettings().dict()
     
@@ -657,39 +456,39 @@ async def send_overtime_email(request: EmailSendRequest):
     overtime_hours = overtime_minutes / 60
     
     # Photo count and line
-    photo_count = len(session.get('photos', []))
+    photo_count = len(session.get('photo_ids', []))
     if photo_count > 0:
         photo_line = f"\nPridėtos {photo_count} darbo nuotraukos.\n"
     else:
         photo_line = ""
     
-    # Use SCHEDULED times from work schedule, not actual button press times!
-    scheduled_start = session.get('scheduled_start', 'N/A')  # HH:MM format from schedule
-    scheduled_end = session.get('scheduled_end', 'N/A')  # HH:MM format from schedule
+    scheduled_start = session.get('scheduled_start', 'N/A')
+    scheduled_end = session.get('scheduled_end', 'N/A')
     
-    # Get actual end time and convert to Lithuania timezone
-    end_time = session.get('end_time')
-    if end_time:
-        if end_time.tzinfo is None:
-            # If naive, assume UTC
-            end_time = end_time.replace(tzinfo=timezone.utc)
-        # Convert to Lithuania timezone
-        end_time = end_time.astimezone(LITHUANIA_TZ)
-        actual_end_str = end_time.strftime('%H:%M')
+    # Get end time
+    end_time_str = session.get('end_time', 'N/A')
+    if end_time_str != 'N/A':
+        try:
+            end_time = datetime.fromisoformat(end_time_str)
+            if end_time.tzinfo is None:
+                end_time = end_time.replace(tzinfo=timezone.utc)
+            end_time = end_time.astimezone(LITHUANIA_TZ)
+            actual_end_str = end_time.strftime('%H:%M')
+        except:
+            actual_end_str = 'N/A'
     else:
         actual_end_str = 'N/A'
     
-    # Format the email body using the template
+    # Format email body
     body_text = email_template.format(
         date=session['date'],
-        start_time=scheduled_start,  # Use scheduled start from work schedule
-        end_time=actual_end_str,  # Use actual end time with Lithuania timezone
+        start_time=scheduled_start,
+        end_time=actual_end_str,
         overtime_hours=f"{overtime_hours:.2f}",
         overtime_minutes=overtime_minutes,
         photo_line=photo_line
     )
     
-    # Convert to HTML
     body_html = f"""
     <html>
     <body>
@@ -700,70 +499,63 @@ async def send_overtime_email(request: EmailSendRequest):
     </html>
     """
     
-    send_email_with_photos(recipient, subject, body_html, session.get('photos', []))
+    send_email_with_photos(recipient, subject, body_html, session.get('photo_ids', []))
     
     # Mark email as sent
-    await db.sessions.update_one(
-        {"id": request.session_id},
-        {"$set": {"email_sent": True}}
-    )
+    session['email_sent'] = True
+    sessions = [s if s['id'] != request.session_id else session for s in sessions]
+    write_json(SESSIONS_FILE, sessions)
     
     return {"success": True, "message": "Email sent successfully"}
 
 @api_router.get("/sessions/history")
 async def get_session_history(limit: int = 30):
     """Get work session history"""
-    sessions = await db.sessions.find().sort("start_time", -1).limit(limit).to_list(limit)
-    return {"sessions": [WorkSession(**s).dict() for s in sessions]}
+    sessions = read_json(SESSIONS_FILE)
+    
+    # Sort by start_time descending
+    sessions.sort(key=lambda x: x.get('start_time', ''), reverse=True)
+    
+    return {"sessions": sessions[:limit]}
 
-@api_router.post("/session/edit")
-async def edit_work_session(request: WorkSessionEdit):
-    """Edit work session times"""
-    session = await db.sessions.find_one({"id": request.session_id})
-    if not session:
-        raise HTTPException(status_code=404, detail="Session not found")
-    
-    # Parse new times from frontend
-    new_start = datetime.fromisoformat(request.start_time.replace('Z', '+00:00'))
-    new_end = datetime.fromisoformat(request.end_time.replace('Z', '+00:00')) if request.end_time else None
-    
-    # Recalculate overtime if both times present
-    overtime_minutes = 0
-    if new_end and session.get('scheduled_start') and session.get('scheduled_end'):
-        actual_minutes = int((new_end - new_start).total_seconds() / 60)
-        scheduled_start = datetime.strptime(session['scheduled_start'], "%H:%M")
-        scheduled_end = datetime.strptime(session['scheduled_end'], "%H:%M")
-        expected_minutes = int((scheduled_end - scheduled_start).total_seconds() / 60)
-        overtime_minutes = max(0, actual_minutes - expected_minutes)
-    
-    # Update session
-    update_data = {
-        "start_time": new_start,
-        "date": request.date
-    }
-    if new_end:
-        update_data["end_time"] = new_end
-        update_data["overtime_minutes"] = overtime_minutes
-    
-    await db.sessions.update_one(
-        {"id": request.session_id},
-        {"$set": update_data}
-    )
-    
-    updated_session = await db.sessions.find_one({"id": request.session_id})
-    return {"success": True, "session": WorkSession(**updated_session).dict()}
+# Settings endpoints
+@api_router.get("/settings")
+async def get_settings():
+    """Get app settings"""
+    settings = read_json(SETTINGS_FILE)
+    if not settings:
+        settings = AppSettings().dict()
+    return settings
 
-# Include the router in the main app
-app.include_router(api_router)
+@api_router.post("/settings")
+async def update_settings(settings_update: SettingsUpdate):
+    """Update app settings"""
+    settings = read_json(SETTINGS_FILE)
+    if not settings:
+        settings = AppSettings().dict()
+    
+    # Update only provided fields
+    update_data = settings_update.dict(exclude_unset=True)
+    settings.update(update_data)
+    settings['updated_at'] = datetime.now(LITHUANIA_TZ).isoformat()
+    
+    write_json(SETTINGS_FILE, settings)
+    
+    return settings
 
+# CORS
 app.add_middleware(
     CORSMiddleware,
-    allow_credentials=True,
     allow_origins=["*"],
+    allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
 )
 
-@app.on_event("shutdown")
-async def shutdown_db_client():
-    client.close()
+# Include router
+app.include_router(api_router)
+
+if __name__ == "__main__":
+    import uvicorn
+    port = int(os.getenv('PORT', 8001))
+    uvicorn.run(app, host="0.0.0.0", port=port, reload=True)
