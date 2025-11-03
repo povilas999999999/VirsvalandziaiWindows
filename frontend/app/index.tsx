@@ -260,15 +260,26 @@ export default function Index() {
   };
 
   const startLocationCheck = () => {
+    console.log('📍 Starting location check (every 5 minutes)...');
+    console.log('Settings:', settings);
+    
     // Check location every 5 minutes
     const locationCheckInterval = setInterval(async () => {
-      if (!settings?.work_location || !currentSession) return;
+      if (!settings?.work_location || !currentSession) {
+        console.log('⚠️ Location check skipped - no work location or session');
+        return;
+      }
       
       try {
+        console.log('📍 Checking location...');
         const location = await Location.getCurrentPositionAsync({});
         const workLat = settings.work_location.latitude;
         const workLon = settings.work_location.longitude;
         const radius = settings.geofence_radius || 100;
+        
+        console.log(`Current location: ${location.coords.latitude}, ${location.coords.longitude}`);
+        console.log(`Work location: ${workLat}, ${workLon}`);
+        console.log(`Geofence radius: ${radius}m`);
         
         // Calculate distance
         const distance = getDistanceFromLatLonInMeters(
@@ -278,9 +289,11 @@ export default function Index() {
           workLon
         );
         
+        console.log(`Distance from work: ${distance.toFixed(2)}m`);
+        
         // Check if outside work zone
         if (distance > radius) {
-          console.log(`Outside work zone! Distance: ${distance}m, Radius: ${radius}m`);
+          console.log(`🚨 Outside work zone! Distance: ${distance.toFixed(2)}m > Radius: ${radius}m`);
           
           // Check if overtime threshold is met
           if (currentSession.scheduled_end) {
@@ -292,21 +305,27 @@ export default function Index() {
             const minutesOvertime = Math.floor((now.getTime() - scheduledEnd.getTime()) / (1000 * 60));
             const overtimeThreshold = settings.overtime_threshold_minutes || 5;
             
+            console.log(`Overtime check: ${minutesOvertime} minutes vs threshold ${overtimeThreshold} minutes`);
+            
             if (minutesOvertime >= overtimeThreshold) {
-              console.log(`Overtime threshold met: ${minutesOvertime} >= ${overtimeThreshold} minutes`);
+              console.log(`✅ Overtime threshold met: ${minutesOvertime} >= ${overtimeThreshold} minutes`);
+              console.log('📧 Triggering auto-email...');
               await handleGeofenceExit();
               clearInterval(locationCheckInterval);
             } else {
-              console.log(`Overtime threshold not met yet: ${minutesOvertime} < ${overtimeThreshold} minutes`);
+              console.log(`⏳ Overtime threshold not met yet: ${minutesOvertime} < ${overtimeThreshold} minutes`);
             }
           } else {
             // No scheduled end time, send anyway
+            console.log('📧 No scheduled end time - sending email immediately');
             await handleGeofenceExit();
             clearInterval(locationCheckInterval);
           }
+        } else {
+          console.log(`✅ Inside work zone (${distance.toFixed(2)}m <= ${radius}m)`);
         }
       } catch (error) {
-        console.error('Location check error:', error);
+        console.error('❌ Location check error:', error);
       }
     }, 5 * 60 * 1000); // Every 5 minutes
     
