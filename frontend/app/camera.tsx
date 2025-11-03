@@ -11,7 +11,8 @@ export default function CameraScreen() {
   const params = useLocalSearchParams();
   const sessionId = params.sessionId as string;
   
-  const [photo, setPhoto] = useState<string | null>(null);
+  const [photoUri, setPhotoUri] = useState<string | null>(null);
+  const [photoBase64, setPhotoBase64] = useState<string | null>(null);
   const [isSaving, setIsSaving] = useState(false);
   const cameraRef = useRef<any>(null);
 
@@ -23,7 +24,9 @@ export default function CameraScreen() {
         quality: 0.7,
         base64: true,
       });
-      setPhoto(photo.uri);
+      setPhotoUri(photo.uri);
+      setPhotoBase64(photo.base64);
+      console.log('Photo taken, base64 length:', photo.base64?.length);
     } catch (error) {
       console.error('Error taking photo:', error);
       Alert.alert('Klaida', 'Nepavyko nufotografuoti.');
@@ -31,16 +34,22 @@ export default function CameraScreen() {
   };
 
   const savePhoto = async () => {
-    if (!photo || !sessionId) return;
+    if (!photoBase64 || !sessionId) {
+      Alert.alert('Klaida', 'Nuotrauka nepasiruošusi arba sesijos ID nerastas.');
+      return;
+    }
 
     try {
       setIsSaving(true);
       
-      await api.post('/api/session/photo', {
+      console.log('Saving photo, session_id:', sessionId, 'base64 length:', photoBase64.length);
+      
+      const response = await api.post('/api/session/photo', {
         session_id: sessionId,
-        photo_base64: photo,
+        photo_base64: photoBase64,
       });
 
+      console.log('Photo saved successfully:', response.data);
       Alert.alert('Sėkmė', 'Nuotrauka išsaugota!');
       router.back();
     } catch (error: any) {
