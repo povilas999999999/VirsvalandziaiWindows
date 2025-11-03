@@ -67,9 +67,7 @@ Data: {date}
 Darbo pradžia: {start_time}
 Darbo pabaiga: {end_time}
 Viršvalandžiai: {overtime_hours} val. ({overtime_minutes} min.)
-
-Pridėtos {photo_count} darbo nuotraukos.
-
+{photo_line}
 Pagarbiai"""
     geofence_radius: int = 100  # meters
     overtime_threshold_minutes: int = 5  # minutes to wait after scheduled end before sending email
