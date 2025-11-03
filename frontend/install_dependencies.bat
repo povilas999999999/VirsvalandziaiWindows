@@ -1,71 +1,48 @@
 @echo off
-REM ========================================
-REM Overtime Tracker - Windows Setup
-REM ========================================
-
-echo.
-echo ========================================
-echo   Overtime Tracker Windows Setup
-echo ========================================
+echo ================================================
+echo   VIRSVALANDZIAI - Frontend Dependencies Install
+echo ================================================
 echo.
 
-REM Check if Node.js is installed
-where node >nul 2>nul
-if %ERRORLEVEL% NEQ 0 (
-    echo [ERROR] Node.js is not installed!
-    echo.
-    echo Please install Node.js from: https://nodejs.org/
-    echo Download the LTS version and restart this script.
-    pause
-    exit /b 1
-)
-
-echo [OK] Node.js is installed
+echo Tikriname Node.js...
 node --version
-
-REM Check if npm is installed
-where npm >nul 2>nul
-if %ERRORLEVEL% NEQ 0 (
-    echo [ERROR] npm is not installed!
+if errorlevel 1 (
+    echo KLAIDA: Node.js nerastas!
+    echo Prasome idiegti Node.js 18+ is https://nodejs.org/
     pause
     exit /b 1
 )
 
-echo [OK] npm is installed
+echo.
+echo Tikriname npm...
 npm --version
-
-echo.
-echo ========================================
-echo   Installing Dependencies...
-echo ========================================
-echo.
-
-REM Install dependencies
-echo Installing npm packages (this may take 2-5 minutes)...
-call npm install
-
-if %ERRORLEVEL% NEQ 0 (
-    echo.
-    echo [ERROR] Failed to install dependencies!
-    echo.
-    echo Troubleshooting:
-    echo 1. Check your internet connection
-    echo 2. Try running as Administrator
-    echo 3. Delete node_modules folder and try again
+if errorlevel 1 (
+    echo KLAIDA: npm nerastas!
     pause
     exit /b 1
 )
 
 echo.
-echo [OK] Dependencies installed successfully!
+echo Diegiame npm paketus...
+echo (Tai gali uztrukti kelias minutes...)
+echo.
+npm install
+
+if errorlevel 1 (
+    echo.
+    echo KLAIDA: Nepavyko idiegti paketu!
+    echo Pabandykite issitinti node_modules ir bandyti dar karta:
+    echo   rmdir /s /q node_modules
+    echo   npm install
+    pause
+    exit /b 1
+)
 
 echo.
-echo ========================================
-echo   Setup Complete!
-echo ========================================
+echo ================================================
+echo   Visi paketai sekmingai idiegti!
+echo ================================================
 echo.
-echo Next steps:
-echo 1. Run create_env.bat to create .env file
-echo 2. Run start_server.bat to start the app
+echo Dabar galite paleisti frontend su: start_frontend.bat
 echo.
 pause
