@@ -47,7 +47,7 @@ export default function Index() {
       startPhotoReminders();
       
       // Start periodic location check (every 5 minutes)
-      startLocationCheck();
+      locationCheckRef.current = startLocationCheck();
     } else {
       if (intervalRef.current) {
         clearInterval(intervalRef.current);
@@ -55,11 +55,15 @@ export default function Index() {
       if (reminderIntervalRef.current) {
         clearInterval(reminderIntervalRef.current);
       }
+      if (locationCheckRef.current) {
+        clearInterval(locationCheckRef.current);
+      }
     }
 
     return () => {
       if (intervalRef.current) clearInterval(intervalRef.current);
       if (reminderIntervalRef.current) clearInterval(reminderIntervalRef.current);
+      if (locationCheckRef.current) clearInterval(locationCheckRef.current);
     };
   }, [isWorking, currentSession]);
 
