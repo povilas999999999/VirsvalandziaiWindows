@@ -34,7 +34,7 @@ Tai yra **senas adresas** iš prieš fork operacijos.
 Jei Expo Go neveikia, galite naudoti **web versiją**:
 
 ```
-https://geotime-app.preview.emergentagent.com
+https://reactnative-debug-1.preview.emergentagent.com
 ```
 
 Atidarykite šį URL telefono naršyklėje.
@@ -44,8 +44,8 @@ Atidarykite šį URL telefono naršyklėje.
 ## 🔧 Techniniai Detailai
 
 **Dabartinė konfigūracija:**
-- Frontend URL: `https://geotime-app.preview.emergentagent.com`
-- Backend URL: `https://geotime-app.preview.emergentagent.com/api`
+- Frontend URL: `https://reactnative-debug-1.preview.emergentagent.com`
+- Backend URL: `https://reactnative-debug-1.preview.emergentagent.com/api`
 - Expo Tunelis: ✅ Veikia
 - Metro Bundler: ✅ Veikia
 
