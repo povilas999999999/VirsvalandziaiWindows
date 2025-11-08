@@ -561,7 +561,7 @@ async def update_settings(settings_update: SettingsUpdate):
     
     write_json(SETTINGS_FILE, settings)
     
-    return settings
+    return {"settings": settings}
 
 # CORS
 app.add_middleware(
