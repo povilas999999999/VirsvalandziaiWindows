@@ -342,6 +342,164 @@ class OvertimeAPITester:
             self.log_result("Error Handling - Invalid Session Photo", False, f"Request error: {str(e)}")
             return False
     
+    def test_csv_file_upload(self):
+        """Test POST /api/schedule/upload-file - CSV file upload with rest days and invalid times"""
+        # CSV content from user
+        csv_content = """Day,Start,End,Additional
+1,07:30,15:30,00:00
+2,07:30,14:00,00:00
+3,07:30,13:00,00:00
+4,,P,00:00
+5,,P,00:00
+6,07:30,11:00,00:00
+7,07:30,14:08,00:00
+8,,P,00:00
+9,,P,00:00
+10,07:30,15:30,00:00
+11,07:30,14:00,00:00
+12,07:30,13:00,00:00
+13,,P,00:00
+14,,P,00:00
+15,07:30,11:00,00:00
+16,07:30,14:08,00:00
+17,,P,00:00
+18,,P,00:00
+19,07:30,15:30,00:00
+20,07:30,14:00,00:00
+21,07:30,13:00,00:00
+22,,P,00:00
+23,,P,00:00
+24,07:30,11:00,00:00
+25,07:30,14:08,00:00
+26,,P,00:00
+27,,P,00:00
+28,07:30,15:30,00:00
+29,07:30,14:00,00:00
+30,07:30,13:00,00:00"""
+        
+        try:
+            # Encode CSV to base64
+            csv_bytes = csv_content.encode('utf-8')
+            base64_content = base64.b64encode(csv_bytes).decode('utf-8')
+            
+            payload = {
+                "file_content": base64_content,
+                "file_name": "tvarkarastis2.csv",
+                "month": "2025-06"
+            }
+            
+            response = requests.post(
+                f"{BACKEND_URL}/schedule/upload-file",
+                json=payload,
+                headers={"Content-Type": "application/json"},
+                timeout=30
+            )
+            
+            if response.status_code == 200:
+                data = response.json()
+                if data.get("success") and "work_days_count" in data:
+                    work_days_count = data["work_days_count"]
+                    
+                    # Count expected work days (should skip P days and 00:00 end times)
+                    csv_lines = csv_content.split('\n')[1:]  # Skip header
+                    expected_work_days = 0
+                    for line in csv_lines:
+                        parts = line.split(',')
+                        if len(parts) >= 3:
+                            start = parts[1].strip()
+                            end = parts[2].strip()
+                            if start and start not in ['P', 'M', 'p', 'm'] and end and end not in ['P', 'M', 'p', 'm'] and end != '00:00':
+                                expected_work_days += 1
+                    
+                    if work_days_count == expected_work_days:
+                        self.log_result("CSV File Upload", True, f"CSV uploaded successfully. Work days: {work_days_count} (expected: {expected_work_days}). Rest days (P) and invalid times correctly skipped.", {"work_days_count": work_days_count})
+                        return True
+                    else:
+                        self.log_result("CSV File Upload", False, f"Work days count mismatch. Got: {work_days_count}, Expected: {expected_work_days}", data)
+                        return False
+                else:
+                    self.log_result("CSV File Upload", False, "Invalid response format or missing work_days_count", data)
+                    return False
+            else:
+                self.log_result("CSV File Upload", False, f"HTTP {response.status_code}", response.text)
+                return False
+        except Exception as e:
+            self.log_result("CSV File Upload", False, f"Request error: {str(e)}")
+            return False
+    
+    def test_schedule_retrieval_after_upload(self):
+        """Test GET /api/schedule/current - Verify uploaded schedule is retrievable"""
+        try:
+            response = requests.get(f"{BACKEND_URL}/schedule/current", timeout=10)
+            if response.status_code == 200:
+                data = response.json()
+                if "schedule" in data and data["schedule"] is not None:
+                    schedule = data["schedule"]
+                    work_days = schedule.get("work_days", [])
+                    
+                    if len(work_days) > 0:
+                        self.log_result("Schedule Retrieval After Upload", True, f"Schedule retrieved with {len(work_days)} work days. File: {schedule.get('pdf_filename', 'N/A')}", {"work_days_count": len(work_days)})
+                        return True
+                    else:
+                        self.log_result("Schedule Retrieval After Upload", False, "Schedule has no work days", data)
+                        return False
+                else:
+                    self.log_result("Schedule Retrieval After Upload", False, "No schedule found after upload", data)
+                    return False
+            else:
+                self.log_result("Schedule Retrieval After Upload", False, f"HTTP {response.status_code}", response.text)
+                return False
+        except Exception as e:
+            self.log_result("Schedule Retrieval After Upload", False, f"Request error: {str(e)}")
+            return False
+    
+    def test_manual_schedule_creation(self):
+        """Test POST /api/schedule/manual - Create manual schedule"""
+        try:
+            payload = {
+                "work_days": [
+                    {
+                        "date": "2025-06-15",
+                        "start": "09:00",
+                        "end": "17:00"
+                    },
+                    {
+                        "date": "2025-06-16",
+                        "start": "08:30",
+                        "end": "16:30"
+                    }
+                ]
+            }
+            
+            response = requests.post(
+                f"{BACKEND_URL}/schedule/manual",
+                json=payload,
+                headers={"Content-Type": "application/json"},
+                timeout=10
+            )
+            
+            if response.status_code == 200:
+                data = response.json()
+                if data.get("success") and "schedule" in data:
+                    schedule = data["schedule"]
+                    work_days = schedule.get("work_days", [])
+                    
+                    if len(work_days) == 2:
+                        self.log_result("Manual Schedule Creation", True, f"Manual schedule created with {len(work_days)} work days", data)
+                        return True
+                    else:
+                        self.log_result("Manual Schedule Creation", False, f"Expected 2 work days, got {len(work_days)}", data)
+                        return False
+                else:
+                    self.log_result("Manual Schedule Creation", False, "Invalid response format", data)
+                    return False
+            else:
+                self.log_result("Manual Schedule Creation", False, f"HTTP {response.status_code}", response.text)
+                return False
+        except Exception as e:
+            self.log_result("Manual Schedule Creation", False, f"Request error: {str(e)}")
+            return False
+    
     def run_all_tests(self):
         """Run all API tests in sequence"""
         print(f"🚀 Starting Overtime Tracking API Tests")
