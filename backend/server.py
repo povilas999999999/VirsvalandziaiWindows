@@ -348,8 +348,11 @@ async def upload_schedule_file(request: FileUploadRequest):
             work_days=work_days
         )
         
+        schedule_dict = schedule.dict()
+        schedule_dict['pdf_filename'] = request.file_name  # Add filename for display
+        
         schedules = read_json(SCHEDULES_FILE)
-        schedules.append(schedule.dict())
+        schedules.append(schedule_dict)
         write_json(SCHEDULES_FILE, schedules)
         
         logger.info(f"Schedule uploaded: {len(work_days)} work days for {month}")
