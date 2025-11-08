@@ -89,35 +89,24 @@ export default function ScheduleScreen() {
     try {
       setUploading(true);
 
-      // Create FormData for multipart/form-data upload
-      const formData = new FormData();
-      
-      // Append file
-      formData.append('file', {
-        uri: uri,
-        name: filename,
-        type: 'text/plain', // Backend will handle CSV/TXT parsing
-      } as any);
-      
+      // Read file as base64
+      const base64 = await FileSystem.readAsStringAsync(uri, {
+        encoding: FileSystem.EncodingType.Base64,
+      });
+
       // Build month string if provided
       let monthString = '';
       if (year && month) {
         monthString = `${year}-${month.toString().padStart(2, '0')}`;
       }
 
-      // Construct URL with month query parameter
-      let uploadUrl = `${BACKEND_URL}/api/schedule/upload-file`;
-      if (monthString) {
-        uploadUrl += `?month=${monthString}`;
-      }
-
-      const response = await axios.post(uploadUrl, formData, {
-        headers: {
-          'Content-Type': 'multipart/form-data',
-        },
+      const response = await axios.post(`${BACKEND_URL}/api/schedule/upload-file`, {
+        file_content: base64,
+        file_name: filename,
+        month: monthString || undefined,
       });
 
-      const workDays = response.data.schedule?.work_days?.length || 0;
+      const workDays = response.data.work_days_count || 0;
       Alert.alert('Sėkmė', `Darbo grafikas įkeltas! Rastos ${workDays} darbo dienos.`);
       setSchedule(response.data.schedule);
     } catch (error: any) {
