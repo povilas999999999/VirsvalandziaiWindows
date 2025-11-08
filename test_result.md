@@ -371,3 +371,10 @@ agent_communication:
       3. File upload using wrong format - sending JSON with base64 instead of multipart/form-data
       4. Backend expects UploadFile, frontend sending base64 string
       PLAN: Update frontend .env to use local IP, fix file upload to use FormData multipart upload"
+    - agent: "main"
+      message: "✅ FIXED Windows 11 connectivity issues:
+      1. Updated /app/frontend/.env - changed EXPO_PUBLIC_BACKEND_URL from cloud URL to http://192.168.3.59:8001
+      2. Fixed file upload in schedule.tsx - changed from base64 JSON to FormData multipart/form-data
+      3. Removed unused readAsStringAsync import
+      4. Restarted Expo frontend service
+      Now frontend on iPhone (via Expo Go tunnel) can connect to backend on Windows 11 machine. File uploads use proper multipart format that backend expects."
