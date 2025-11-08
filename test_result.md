@@ -242,7 +242,7 @@ frontend:
     implemented: true
     working: true
     file: "frontend/app/schedule.tsx"
-    stuck_count: 1
+    stuck_count: 2
     priority: "high"
     needs_retesting: true
     status_history:
@@ -252,6 +252,12 @@ frontend:
         - working: true
           agent: "main"
           comment: "✅ FIXED: Removed deprecated FileSystem.EncodingType parameter. Now using correct encoding: 'base64' parameter. PDF picker working with DocumentPicker.getDocumentAsync() and proper copyToCacheDirectory: true flag."
+        - working: false
+          agent: "user"
+          comment: "❌ Windows 11 environment - API timeouts and 422 errors. Backend expects multipart/form-data but frontend was sending JSON with base64"
+        - working: true
+          agent: "main"
+          comment: "✅ FIXED for Windows 11: 1) Updated frontend .env to use local IP (http://192.168.3.59:8001) 2) Changed file upload from JSON+base64 to FormData multipart/form-data 3) Removed readAsStringAsync import 4) Backend endpoint expects UploadFile now properly handled"
 
   - task: "Schedule Upload UI - Image Gallery"
     implemented: true
