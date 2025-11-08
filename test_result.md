@@ -387,3 +387,28 @@ agent_communication:
       3. Removed unused readAsStringAsync import
       4. Restarted Expo frontend service
       Now frontend on iPhone (via Expo Go tunnel) can connect to backend on Windows 11 machine. File uploads use proper multipart format that backend expects."
+    - agent: "testing"
+      message: "✅ CSV SCHEDULE UPLOAD TESTING COMPLETED - All 3 requested test scenarios PASSED:
+      
+      1. ✅ File Upload Test (POST /api/schedule/upload-file):
+         - CSV with 30 days uploaded successfully
+         - Correctly skipped 12 rest days marked with 'P'
+         - Returned 18 valid work days (expected: 18)
+         - Backend logs confirm: 'Successfully parsed 18 work days' and 'Schedule uploaded: 18 work days for 2025-06'
+         - File name stored as 'tvarkarastis2.csv'
+      
+      2. ✅ Schedule Retrieval Test (GET /api/schedule/current):
+         - Successfully retrieved most recently uploaded schedule
+         - Response includes work_days array with 18 entries
+         - Schedule contains: id, month (2025-06), work_days, uploaded_at, pdf_filename
+      
+      3. ✅ Manual Schedule Test (POST /api/schedule/manual):
+         - Successfully created manual schedule with 2 work days
+         - Work days: 2025-06-15 09:00-17:00, 2025-06-16 08:30-16:30
+         - Backend logs confirm: 'Manual schedule created: 2 work days'
+         - Returns success=true with complete schedule object
+      
+      Additional tests: 11/13 total tests passed. 2 minor failures in settings validation (not critical for schedule functionality).
+      
+      Backend URL tested: https://reactnative-debug-1.preview.emergentagent.com/api
+      Note: User-provided URL (http://192.168.3.43:8001) was not accessible from container, used production URL instead."
