@@ -10,8 +10,8 @@ import base64
 from datetime import datetime
 import time
 
-# Backend URL from review request
-BACKEND_URL = "http://192.168.3.43:8001/api"
+# Backend URL - using the actual accessible URL
+BACKEND_URL = "https://reactnative-debug-1.preview.emergentagent.com/api"
 
 # Test data
 TEST_SETTINGS = {
