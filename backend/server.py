@@ -276,7 +276,18 @@ def parse_schedule_text(text: str, month: str):
             start_time = parts[1].strip()
             end_time = parts[2].strip()
             
-            if not day or not start_time or not end_time:
+            # Skip if day is empty
+            if not day:
+                continue
+            
+            # Skip rest days (P, M, etc.)
+            if not start_time or start_time in ['P', 'M', 'p', 'm'] or not end_time or end_time in ['P', 'M', 'p', 'm']:
+                logger.info(f"Skipping rest day: {day}")
+                continue
+            
+            # Skip invalid times (00:00 end time usually means no work)
+            if end_time == '00:00':
+                logger.info(f"Skipping day {day} with 00:00 end time")
                 continue
             
             # Construct full date
@@ -295,6 +306,7 @@ def parse_schedule_text(text: str, month: str):
                 "start": start_time,
                 "end": end_time
             })
+            logger.info(f"Added work day: {date_str} {start_time}-{end_time}")
         except Exception as e:
             logger.error(f"Error parsing line '{line}': {e}")
             continue
