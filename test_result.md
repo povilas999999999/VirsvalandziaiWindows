@@ -356,3 +356,12 @@ agent_communication:
       4. Implemented schedule editing feature - users can now tap on any schedule entry to edit date/start/end times
       5. Fixed Lithuanian UI text - changed 'Artejantys' to 'Artėjancios darbo dienos'
       All three upload methods (PDF, Image OCR, Manual entry) are now fully functional. Frontend and backend services restarted successfully."
+    - agent: "user"
+      message: "CRITICAL ISSUE: Running on Windows 11 with Expo Go on iPhone. All API calls timing out after 10 seconds. Frontend trying to reach cloud URL (trackmyhours-2.preview.emergentagent.com) but app is running locally. Backend is on 192.168.3.59 and working (shown in logs). File upload also failing with 'Cannot read property UTF8 of undefined' error and backend returning 422 Unprocessable Entity."
+    - agent: "main"
+      message: "DIAGNOSIS: Windows 11 local environment detected. Issues identified:
+      1. Frontend .env pointing to cloud URL instead of local Windows IP (192.168.3.59)
+      2. Backend running on port 8001 (correct), frontend needs to connect to local IP:8001
+      3. File upload using wrong format - sending JSON with base64 instead of multipart/form-data
+      4. Backend expects UploadFile, frontend sending base64 string
+      PLAN: Update frontend .env to use local IP, fix file upload to use FormData multipart upload"
