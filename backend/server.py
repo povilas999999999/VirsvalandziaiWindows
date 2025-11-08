@@ -249,8 +249,11 @@ async def create_manual_schedule(data: dict):
             uploaded_at=datetime.now(LITHUANIA_TZ)
         )
         
+        schedule_dict = schedule.dict()
+        schedule_dict['pdf_filename'] = 'Rankinis įvedimas'  # Add filename for display
+        
         schedules = read_json(SCHEDULES_FILE)
-        schedules.append(schedule.dict())
+        schedules.append(schedule_dict)
         write_json(SCHEDULES_FILE, schedules)
         
         logger.info(f"Manual schedule created: {len(work_days)} work days")
