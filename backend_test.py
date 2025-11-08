@@ -506,8 +506,11 @@ class OvertimeAPITester:
         print(f"📍 Backend URL: {BACKEND_URL}")
         print("=" * 60)
         
-        # Test sequence
+        # Test sequence - CSV upload tests first as requested
         tests = [
+            ("CSV File Upload", self.test_csv_file_upload),
+            ("Schedule Retrieval After Upload", self.test_schedule_retrieval_after_upload),
+            ("Manual Schedule Creation", self.test_manual_schedule_creation),
             ("Health Check", self.test_health_check),
             ("Get Settings", self.test_get_settings),
             ("Update Settings", self.test_update_settings),
