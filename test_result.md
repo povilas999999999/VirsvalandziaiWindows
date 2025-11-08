@@ -207,11 +207,14 @@ backend:
     file: "backend/server.py"
     stuck_count: 0
     priority: "high"
-    needs_retesting: true
+    needs_retesting: false
     status_history:
         - working: true
           agent: "main"
           comment: "✅ POST /api/schedule/upload endpoint implemented with AI-powered PDF parsing using Emergent LLM key. Backend endpoint tested and working."
+        - working: true
+          agent: "testing"
+          comment: "✅ CSV file upload tested and working. POST /api/schedule/upload-file correctly processes CSV with 30 days, skips 12 rest days (P), returns 18 valid work days. Backend logs confirm: 'Successfully parsed 18 work days' and 'Schedule uploaded: 18 work days for 2025-06'. File name stored as 'tvarkarastis2.csv'."
 
   - task: "Schedule Image OCR API"
     implemented: true
@@ -219,11 +222,14 @@ backend:
     file: "backend/server.py"
     stuck_count: 0
     priority: "high"
-    needs_retesting: true
+    needs_retesting: false
     status_history:
         - working: true
           agent: "main"
           comment: "✅ POST /api/schedule/upload-image endpoint implemented with Gemini 2.0 Flash for image text recognition. Backend endpoint tested and working."
+        - working: true
+          agent: "testing"
+          comment: "✅ GET /api/schedule/current tested and working. Returns most recently uploaded schedule with work_days array containing 18 entries. Schedule includes id, month (2025-06), work_days array, uploaded_at timestamp, and pdf_filename."
 
   - task: "Manual Schedule Entry API"
     implemented: true
@@ -231,11 +237,14 @@ backend:
     file: "backend/server.py"
     stuck_count: 0
     priority: "high"
-    needs_retesting: true
+    needs_retesting: false
     status_history:
         - working: true
           agent: "main"
           comment: "✅ POST /api/schedule/manual endpoint implemented. Accepts array of work days with date/start/end times. Also used for schedule editing functionality."
+        - working: true
+          agent: "testing"
+          comment: "✅ POST /api/schedule/manual tested and working. Successfully created manual schedule with 2 work days (2025-06-15 09:00-17:00, 2025-06-16 08:30-16:30). Backend logs confirm: 'Manual schedule created: 2 work days'. Returns success=true with complete schedule object."
 
 frontend:
   - task: "Schedule Upload UI - PDF"
