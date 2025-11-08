@@ -545,7 +545,7 @@ async def get_settings():
     settings = read_json(SETTINGS_FILE)
     if not settings:
         settings = AppSettings().dict()
-    return settings
+    return {"settings": settings}
 
 @api_router.post("/settings")
 async def update_settings(settings_update: SettingsUpdate):
