@@ -553,7 +553,13 @@ export default function Index() {
       setCameraPermission(true);
     }
 
-    router.push('/camera');
+    // Make sure there's an active session
+    if (!currentSession) {
+      Alert.alert('Klaida', 'Nėra aktyvios darbo sesijos. Pirmiausia pradėkite darbą.');
+      return;
+    }
+
+    router.push(`/camera?sessionId=${currentSession.id}`);
   };
 
   return (
