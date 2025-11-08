@@ -347,15 +347,7 @@ metadata:
   run_ui: false
 
 test_plan:
-  current_focus:
-    - "Schedule Upload UI - PDF"
-    - "Schedule Upload UI - Image Gallery"
-    - "Schedule Upload UI - Camera"
-    - "Schedule Manual Entry UI"
-    - "Schedule Edit Functionality"
-    - "Schedule PDF Upload API"
-    - "Schedule Image OCR API"
-    - "Manual Schedule Entry API"
+  current_focus: []
   stuck_tasks: []
   test_all: false
   test_priority: "high_first"
