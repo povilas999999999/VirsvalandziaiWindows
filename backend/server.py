@@ -272,13 +272,26 @@ def parse_schedule_text(text: str, month: str):
     logger.info(f"Successfully parsed {len(work_days)} work days")
     return work_days
 
+class FileUploadRequest(BaseModel):
+    file_content: str  # base64 encoded file
+    file_name: str
+    month: Optional[str] = None
+
 @api_router.post("/schedule/upload-file")
-async def upload_schedule_file(file: UploadFile = File(...), month: str = None):
-    """Upload schedule CSV/TXT file"""
+async def upload_schedule_file(request: FileUploadRequest):
+    """Upload schedule CSV/TXT file (base64 encoded)"""
     try:
-        content = await file.read()
-        text = content.decode('utf-8')
+        # Decode base64
+        if request.file_content.startswith('data:'):
+            # Remove data URL prefix
+            base64_data = request.file_content.split(',')[1]
+        else:
+            base64_data = request.file_content
         
+        file_bytes = base64.b64decode(base64_data)
+        text = file_bytes.decode('utf-8')
+        
+        month = request.month
         if not month:
             now = datetime.now(LITHUANIA_TZ)
             month = now.strftime('%Y-%m')
@@ -297,7 +310,9 @@ async def upload_schedule_file(file: UploadFile = File(...), month: str = None):
         schedules.append(schedule.dict())
         write_json(SCHEDULES_FILE, schedules)
         
-        return {"success": True, "schedule": schedule.dict()}
+        logger.info(f"Schedule uploaded: {len(work_days)} work days for {month}")
+        
+        return {"success": True, "schedule": schedule.dict(), "work_days_count": len(work_days)}
     except Exception as e:
         logger.error(f"Error uploading schedule: {str(e)}")
         raise HTTPException(status_code=500, detail=str(e))
