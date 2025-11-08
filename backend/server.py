@@ -134,6 +134,11 @@ class PhotoUpload(BaseModel):
 class EmailSendRequest(BaseModel):
     session_id: str
 
+class FileUploadRequest(BaseModel):
+    file_content: str  # base64 encoded file
+    file_name: str
+    month: Optional[str] = None
+
 class SettingsUpdate(BaseModel):
     recipient_email: Optional[str] = None
     email_subject: Optional[str] = None
