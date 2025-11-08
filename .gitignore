@@ -132,3 +132,7 @@ Virsvalandziai
 su
 Railway-Win-ExpoGo.zip
 archyvas.zip
+-e 
+# Environment files
+*.env
+*.env.*
