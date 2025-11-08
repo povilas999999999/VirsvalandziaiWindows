@@ -228,12 +228,37 @@ async def delete_schedule(schedule_id: str):
     return {"success": True}
 
 @api_router.post("/schedule/manual")
-async def create_manual_schedule(schedule: WorkSchedule):
+async def create_manual_schedule(data: dict):
     """Create a manual schedule"""
-    schedules = read_json(SCHEDULES_FILE)
-    schedules.append(schedule.dict())
-    write_json(SCHEDULES_FILE, schedules)
-    return {"success": True, "schedule": schedule.dict()}
+    try:
+        work_days = data.get('work_days', [])
+        
+        if not work_days:
+            raise HTTPException(status_code=400, detail="No work days provided")
+        
+        # Determine month from first work day
+        if work_days:
+            first_date = work_days[0].get('date', '')
+            month = '-'.join(first_date.split('-')[:2]) if '-' in first_date else datetime.now(LITHUANIA_TZ).strftime('%Y-%m')
+        else:
+            month = datetime.now(LITHUANIA_TZ).strftime('%Y-%m')
+        
+        schedule = WorkSchedule(
+            month=month,
+            work_days=work_days,
+            uploaded_at=datetime.now(LITHUANIA_TZ)
+        )
+        
+        schedules = read_json(SCHEDULES_FILE)
+        schedules.append(schedule.dict())
+        write_json(SCHEDULES_FILE, schedules)
+        
+        logger.info(f"Manual schedule created: {len(work_days)} work days")
+        
+        return {"success": True, "schedule": schedule.dict()}
+    except Exception as e:
+        logger.error(f"Error creating manual schedule: {str(e)}")
+        raise HTTPException(status_code=500, detail=str(e))
 
 # Parse CSV/TXT schedule
 def parse_schedule_text(text: str, month: str):
