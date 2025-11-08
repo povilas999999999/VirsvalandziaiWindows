@@ -1,11 +1,15 @@
 {
-  "recipient_email": "povilas999999999@yahoo.com",
+  "recipient_email": "john.doe@company.com",
   "email_subject": "Prašau apmokėti už viršvalandžius",
   "email_body_template": "Sveiki,\n\nPrašau apmokėti už viršvalandžius.\n\nData: {date}\nDarbo pradžia: {start_time}\nDarbo pabaiga: {end_time}\nViršvalandžiai: {overtime_hours} val. ({overtime_minutes} min.)\n{photo_line}\nPagarbiai",
   "geofence_radius": 100,
   "overtime_threshold_minutes": 5,
   "end_of_day_reminder_minutes": 15,
   "auto_send_email_on_geofence": true,
-  "work_location": null,
-  "updated_at": "2025-11-08T12:46:00.083088+02:00"
+  "work_location": {
+    "latitude": 54.6872,
+    "longitude": 25.2797,
+    "radius": 100
+  },
+  "updated_at": "2025-11-08T12:47:29.905200+02:00"
 }

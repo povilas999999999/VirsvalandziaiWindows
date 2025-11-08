@@ -1,1 +1,17 @@
-[]
+[
+  {
+    "id": "9f729e1c-d371-444b-b1ae-fd21d20063ba",
+    "date": "2025-01-15",
+    "start_time": "2025-11-08 12:47:30.983243+02:00",
+    "end_time": "2025-11-08T12:47:32.621428+02:00",
+    "latitude": 54.6872,
+    "longitude": 25.2797,
+    "scheduled_start": null,
+    "scheduled_end": null,
+    "overtime_minutes": 0,
+    "photo_ids": [
+      "9f729e1c-d371-444b-b1ae-fd21d20063ba_0_1599be98.jpg"
+    ],
+    "email_sent": false
+  }
+]
