@@ -187,7 +187,9 @@ export default function Index() {
   const loadSettings = async () => {
     try {
       const response = await api.get('/api/settings');
-      setSettings(response.data.settings);
+      console.log('Settings response:', response.data);
+      // Backend returns settings object directly, not wrapped
+      setSettings(response.data);
     } catch (error) {
       console.error('Error loading settings:', error);
     }
